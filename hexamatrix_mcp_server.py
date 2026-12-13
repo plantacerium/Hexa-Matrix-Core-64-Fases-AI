@@ -67,6 +67,9 @@ except ImportError:
         sys.stderr.write(f"Error importando MCP SDK: {e}\nInstala mcp con: pip install mcp\n")
         raise
 
+# Directorio seguro confinado para exportación de Dossiers HTML/PDF
+EXPORTS_DIR = os.path.join(SCRIPT_DIR, "exports")
+
 # Instancia del servidor MCP
 mcp = MCPServer("hexamatrix-core-64")
 
@@ -96,7 +99,7 @@ AMINO_ACID_MAP = {
     "cluster_glicina": {"name_es": "Glicina", "name_en": "Glycine", "iupac_3": "Gly", "iupac_1": "G", "codons": ["GGU", "GGC", "GGA", "GGG"], "chem_class": "Alifático flexible no quiral"},
     "cluster_alanina_a": {"name_es": "Alanina (Materia / Estructura)", "name_en": "Alanine A", "iupac_3": "Ala", "iupac_1": "A", "codons": ["GCU", "GCC"], "chem_class": "Alifático pequeño no polar"},
     "cluster_alanina_b": {"name_es": "Alanina (Polaridad / Forma)", "name_en": "Alanine B", "iupac_3": "Ala", "iupac_1": "A", "codons": ["GCA", "GCG"], "chem_class": "Alifático pequeño no polar"},
-    "cluster_arginina": {"name_es": "Arginina", "name_en": "Arginine", "iupac_3": "Arg", "iupac_1": "R", "codons": ["CGU", "CGC", "CGA", "CGG", "AGA", "AGG"], "chem_class": "Básico básico con carga positiva"},
+    "cluster_arginina": {"name_es": "Arginina", "name_en": "Arginine", "iupac_3": "Arg", "iupac_1": "R", "codons": ["CGU", "CGC", "CGA", "CGG", "AGA", "AGG"], "chem_class": "Básico con carga positiva"},
     "cluster_cistina": {"name_es": "Cisteína / Cistina", "name_en": "Cysteine", "iupac_3": "Cys", "iupac_1": "C", "codons": ["UGU", "UGC"], "chem_class": "Polar azufrado (puentes disulfuro)"},
     "cluster_lisina": {"name_es": "Lisina", "name_en": "Lysine", "iupac_3": "Lys", "iupac_1": "K", "codons": ["AAA", "AAG"], "chem_class": "Básico con carga positiva"},
     "cluster_choque": {"name_es": "Codones de Choque (Revolución)", "name_en": "Shock Codons", "iupac_3": "Shk", "iupac_1": "!", "codons": ["UGA", "CUG"], "chem_class": "Polaridad de mutación rápida"},
@@ -152,6 +155,31 @@ def _resolve_natal_and_utc_datetimes(birth_datetime: str, utc_offset_hours: floa
         dt_local = dt
         dt_utc = (dt_local - timedelta(hours=utc_offset_hours)).replace(tzinfo=timezone.utc)
     return dt_local, dt_utc
+
+
+def _resolve_safe_export_path(save_path: Optional[str], default_stem: str, required_ext: str) -> str:
+    """
+    Confina las exportaciones de dossiers dentro de EXPORTS_DIR ('exports/')
+    y valida la extensión requerida para prevenir escritura arbitraria (path traversal).
+    """
+    os.makedirs(EXPORTS_DIR, exist_ok=True)
+    clean_stem = "".join(c for c in default_stem if c.isalnum() or c in ("-", "_")).strip() or "operador"
+
+    if not save_path or not str(save_path).strip():
+        candidate = os.path.join(EXPORTS_DIR, f"dossier_{clean_stem}{required_ext}")
+    else:
+        raw_path = str(save_path).strip()
+        candidate = raw_path if os.path.isabs(raw_path) else os.path.join(EXPORTS_DIR, raw_path)
+
+    real_base = os.path.realpath(EXPORTS_DIR)
+    real_target = os.path.realpath(candidate)
+    if os.path.commonpath([real_base, real_target]) != real_base or real_target == real_base:
+        raise ValueError("Ruta no permitida: las exportaciones deben permanecer dentro del directorio 'exports/'.")
+    if not real_target.lower().endswith(required_ext.lower()):
+        raise ValueError(f"Extensión inválida: el archivo debe terminar en '{required_ext}'.")
+
+    os.makedirs(os.path.dirname(real_target), exist_ok=True)
+    return real_target
 
 
 def _enrich_sphere(sphere_name: str, s_data: Dict[str, Any]) -> Dict[str, Any]:
@@ -502,7 +530,7 @@ def get_planetary_transits(
     )
     
     enriched_positions = {}
-    positions = transits.get("positions", {})
+    positions = transits.get("positions", transits) if isinstance(transits, dict) else {}
     for body_name, b_info in positions.items():
         k_num = b_info.get("key", 0)
         k_data = hm.CORE64_CATALOG.get(k_num, {})
@@ -555,10 +583,11 @@ def evaluate_transit_interference(
     transits = hm.RealTimeTransitEngine.calculate_transits(
         dt_utc=dt_tr, lat_deg=latitude, lon_deg=longitude
     )
-    
+    transits_positions = transits.get("positions", transits) if isinstance(transits, dict) else {}
+
     return hm.RealTimeTransitEngine.evaluate_transit_interference(
         natal_matrix=natal_matrix,
-        transits_dict=transits.get("positions", {}),
+        transits_dict=transits_positions,
         dt_utc=dt_tr
     )
 
@@ -606,9 +635,10 @@ def scan_transit_windows(
         transits = hm.RealTimeTransitEngine.calculate_transits(
             dt_utc=dt_cur, lat_deg=latitude, lon_deg=longitude
         )
+        transits_positions = transits.get("positions", transits) if isinstance(transits, dict) else {}
         interf = hm.RealTimeTransitEngine.evaluate_transit_interference(
             natal_matrix=natal_matrix,
-            transits_dict=transits.get("positions", {}),
+            transits_dict=transits_positions,
             dt_utc=dt_cur
         )
         ignitions = interf.get("direct_ignitions", [])
@@ -1078,12 +1108,12 @@ def export_dossier_html(
 </body>
 </html>"""
 
-    # Determinar ruta de guardado segura
-    if not save_path:
-        clean_filename = "".join(c for c in name if c.isalnum() or c in ("-", "_")).strip() or "operador"
-        save_path = os.path.join(SCRIPT_DIR, f"dossier_{clean_filename}.html")
-    
-    target_path = os.path.abspath(save_path)
+    # Determinar ruta de guardado segura dentro de exports/
+    try:
+        target_path = _resolve_safe_export_path(save_path, name, ".html")
+    except ValueError as e:
+        return {"status": "error", "error": str(e)}
+
     with open(target_path, "w", encoding="utf-8") as f:
         f.write(html_content)
 
@@ -1136,10 +1166,23 @@ def export_dossier_pdf(
         entropy, coherence, resonance
     )
 
-    if not save_path:
-        clean_filename = "".join(c for c in name if c.isalnum() or c in ("-", "_")).strip() or "operador"
-        save_path = os.path.join(SCRIPT_DIR, f"dossier_{clean_filename}.pdf")
-    target_path = os.path.abspath(save_path)
+    try:
+        target_path = _resolve_safe_export_path(save_path, name, ".pdf")
+    except ValueError as e:
+        return {"status": "error", "error": str(e)}
+
+    def draw_dark_page(canvas_obj, doc_obj):
+        canvas_obj.saveState()
+        canvas_obj.setFillColor(rl_colors.HexColor("#060a14"))
+        canvas_obj.rect(0, 0, A4[0], A4[1], fill=1, stroke=0)
+        canvas_obj.setStrokeColor(rl_colors.HexColor("#0284c7"))
+        canvas_obj.setLineWidth(1)
+        canvas_obj.line(12 * mm, A4[1] - 12 * mm, A4[0] - 12 * mm, A4[1] - 12 * mm)
+        canvas_obj.setFillColor(rl_colors.HexColor("#64748b"))
+        canvas_obj.setFont("Helvetica", 8)
+        canvas_obj.drawString(12 * mm, 8 * mm, f"HEXA-MATRIX CORE-64 • Dossier Ejecutivo Soberano (26 Nodos) • {name}")
+        canvas_obj.drawRightString(A4[0] - 12 * mm, 8 * mm, f"Página {doc_obj.page}")
+        canvas_obj.restoreState()
 
     doc = SimpleDocTemplate(
         target_path,
@@ -1159,7 +1202,7 @@ def export_dossier_pdf(
     st_td = ParagraphStyle("BioTD", parent=styles["Normal"], fontName="Helvetica", fontSize=7, leading=8.5, textColor=rl_colors.HexColor("#e2e8f0"))
 
     elements = [
-        Paragraph(f"⚡ HEXA-MATRIX CORE-64 • DOSSIER EJECUTIVO • {html.escape(name).upper()}", st_title),
+        Paragraph(f"HEXA-MATRIX CORE-64 • DOSSIER EJECUTIVO • {html.escape(name).upper()}", st_title),
         Paragraph("Arquitectura Cuántica Bio-Informacional y Topología de 26 Nodos Cósmicos", st_sub),
         Spacer(1, 4),
         Paragraph(f"<b>Instante Natal:</b> {dt_local.strftime('%Y-%m-%d %H:%M:%S')} (UTC{'+' if utc_offset_hours>=0 else ''}{utc_offset_hours:g}) | <b>Prenatal 88°:</b> {cosmic_26.get('utc_prenatal')} | <b>Lat:</b> {latitude:.4f}° <b>Lon:</b> {longitude:.4f}°", st_body),
@@ -1168,7 +1211,7 @@ def export_dossier_pdf(
         Paragraph(f"<b>Régimen Operativo:</b> {html.escape(regimen)}", st_body),
         Paragraph(f"<b>Prescripción Somática:</b> {html.escape(prescripcion)}", st_body),
         Spacer(1, 8),
-        Paragraph("🌌 MATRIZ CÓSMICA TOTAL (26 NODOS ACTIVOS)", st_h2)
+        Paragraph("MATRIZ CÓSMICA TOTAL (26 NODOS ACTIVOS)", st_h2)
     ]
 
     table_data = [
@@ -1201,16 +1244,17 @@ def export_dossier_pdf(
             Paragraph(html.escape(hm.resolve_cluster_name(k_cat.get("ring", ""))), st_td)
         ])
 
-    table = Table(table_data, colWidths=[42 * mm, 16 * mm, 16 * mm, 16 * mm, 32 * mm, 32 * mm, 32 * mm])
+    table = Table(table_data, colWidths=[42 * mm, 16 * mm, 16 * mm, 16 * mm, 32 * mm, 32 * mm, 32 * mm], repeatRows=1)
     table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), rl_colors.HexColor("#0f1c38")),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [rl_colors.HexColor("#0b1324"), rl_colors.HexColor("#0f172a")]),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
         ("TOPPADDING", (0, 0), (-1, -1), 2),
         ("GRID", (0, 0), (-1, -1), 0.5, rl_colors.HexColor("#334155"))
     ]))
     elements.append(table)
 
-    doc.build(elements)
+    doc.build(elements, onFirstPage=draw_dark_page, onLaterPages=draw_dark_page)
 
     return {
         "status": "success",

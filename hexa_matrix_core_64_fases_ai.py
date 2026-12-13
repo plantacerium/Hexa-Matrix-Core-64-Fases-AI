@@ -22,6 +22,7 @@ import json
 import time
 import re
 import base64
+import html
 from datetime import datetime, timezone, timedelta
 import unicodedata
 from typing import Dict, List, Tuple, Optional, Any
@@ -824,15 +825,68 @@ class CelestialMechanicsEngine:
         app_lon = (true_lon - 0.00569 - 0.00478 * math.sin(omega)) % 360.0
         return app_lon
 
+    # Elementos orbitales keplerianos J2000.0 (Standish 1992, Tabla 1: 1800–2050 d. C.)
+    # (a0, a_dot, e0, e_dot, I0, I_dot, L0, L_dot, wbar0, wbar_dot, node0, node_dot)
+    JPL_ORBITAL_ELEMENTS = {
+        "Mercury": (0.38709927,  0.00000037, 0.20563593,  0.00001906,  7.00497902, -0.00594749, 252.25032350, 149472.67411175,  77.45779628,  0.16047689,  48.33076593, -0.12534081),
+        "Venus":   (0.72333566,  0.00000390, 0.00677672, -0.00004107,  3.39467605, -0.00078890, 181.97909950,  58517.81538729, 131.60246718,  0.00268329,  76.67984255, -0.27769418),
+        "Earth":   (1.00000261,  0.00000562, 0.01671123, -0.00004392, -0.00001531, -0.01294668, 100.46457166,  35999.37244981, 102.93768193,  0.32327364,   0.0,         0.0),
+        "Mars":    (1.52371034,  0.00001847, 0.09339410,  0.00007882,  1.84969142, -0.00813131,  -4.55343205,  19140.30268499, -23.94362959,  0.44441088,  49.55953891, -0.29257343),
+        "Jupiter": (5.20288700, -0.00011607, 0.04838624, -0.00013253,  1.30439695, -0.00183714,  34.39644051,   3034.74612775,  14.72847983,  0.21252668, 100.47390909,  0.20469106),
+        "Saturn":  (9.53667594, -0.00125060, 0.05386179, -0.00050991,  2.48599187,  0.00193609,  49.95424423,   1222.49362201,  92.59887831, -0.41897216, 113.66242448, -0.28867794),
+        "Uranus":  (19.18916464, -0.00196176, 0.04725744, -0.00004397, 0.77263783, -0.00242939, 313.23810451,    428.48202785, 170.95427630,  0.40805281,  74.01692503,  0.04240589),
+        "Neptune": (30.06992276,  0.00026291, 0.00859048,  0.00005105, 1.77004347,  0.00035372, -55.12002969,    218.45945325,  44.96476227, -0.32241464, 131.78422574, -0.00508664),
+        "Pluto":   (39.48211675, -0.00031596, 0.24882730,  0.00005170, 17.14001206, 0.00004818, 238.92903833,    145.20780515, 224.06891629, -0.04062942, 110.30393684, -0.01183482),
+    }
+
+    @classmethod
+    def _heliocentric_xyz_j2000(cls, body: str, T: float) -> Tuple[float, float, float]:
+        """Calcula las coordenadas eclípticas heliocéntricas J2000 (x, y, z) en UA resolviendo Kepler."""
+        a0, ad, e0, ed, I0, Id, L0, Ld, wb0, wbd, om0, omd = cls.JPL_ORBITAL_ELEMENTS[body]
+        a = a0 + ad * T
+        e = e0 + ed * T
+        I = math.radians(I0 + Id * T)
+        L = L0 + Ld * T
+        wbar = wb0 + wbd * T
+        om_deg = om0 + omd * T
+        om = math.radians(om_deg)
+        w = math.radians(wbar - om_deg)
+
+        M_deg = (L - wbar + 180.0) % 360.0 - 180.0
+        M = math.radians(M_deg)
+        E = M + e * math.sin(M)
+        for _ in range(10):
+            dE = (E - e * math.sin(E) - M) / (1.0 - e * math.cos(E))
+            E -= dE
+            if abs(dE) < 1e-12:
+                break
+
+        xp = a * (math.cos(E) - e)
+        yp = a * math.sqrt(max(0.0, 1.0 - e * e)) * math.sin(E)
+
+        cw, sw = math.cos(w), math.sin(w)
+        co, so = math.cos(om), math.sin(om)
+        ci, si = math.cos(I), math.sin(I)
+        x = (cw * co - sw * so * ci) * xp + (-sw * co - cw * so * ci) * yp
+        y = (cw * so + sw * co * ci) * xp + (-sw * so + cw * co * ci) * yp
+        z = (sw * si) * xp + (cw * si) * yp
+        return x, y, z
+
     @classmethod
     def calculate_planetary_longitude(cls, jd: float, body: str) -> float:
         """
-        Calcula la longitud eclíptica tropical de cuerpos del Sistema Hologénico
-        (Luna, Nodos Lunares, Mercurio, Venus, Marte, Júpiter, Saturno, Urano, Neptuno, Plutón)
-        mediante elementos orbitales Meeus / VSOP87 / JPL.
+        Calcula la longitud eclíptica tropical geocéntrica de cuerpos del Sistema Hologénico
+        (Sol, Tierra, Luna, Nodos Lunares, Mercurio, Venus, Marte, Júpiter, Saturno, Urano, Neptuno, Plutón)
+        mediante efemérides solares Meeus y transformación vectorial heliocéntrica->geocéntrica JPL (Standish 1992).
         """
         T = (jd - 2451545.0) / 36525.0
-        
+
+        if body == "Sun":
+            return cls.solar_ecliptic_longitude_from_jd(jd)
+
+        if body == "Earth":
+            return (cls.solar_ecliptic_longitude_from_jd(jd) + 180.0) % 360.0
+
         if body == "Moon":
             # Longitud lunar aproximada de alta fidelidad
             L0 = (218.3164477 + 481267.88123421 * T - 0.0015786 * T * T) % 360.0
@@ -856,54 +910,14 @@ class CelestialMechanicsEngine:
             omega = (125.04452 - 1934.136261 * T + 0.0020708 * T * T) % 360.0
             return (omega + 180.0) % 360.0
 
-        elif body == "Mercury":
-            L = (252.250906 + 149474.0722491 * T) % 360.0
-            M = math.radians((174.7948 + 149472.5161 * T) % 360.0)
-            C = 23.4400 * math.sin(M) + 2.9818 * math.sin(2 * M) + 0.5255 * math.sin(3 * M) + 0.1058 * math.sin(4 * M)
-            return (L + C) % 360.0
-            
-        elif body == "Venus":
-            L = (181.9798008 + 58517.8156748 * T) % 360.0
-            M = math.radians((50.1160 + 58517.803875 * T) % 360.0)
-            C = (0.7758 * math.sin(M) + 0.0033 * math.sin(2 * M))
-            return (L + C) % 360.0
-            
-        elif body == "Mars":
-            L = (355.433275 + 19140.299314 * T) % 360.0
-            M = math.radians((19.3730 + 19139.8585 * T) % 360.0)
-            C = (10.691 * math.sin(M) + 0.623 * math.sin(2 * M) + 0.050 * math.sin(3 * M))
-            return (L + C) % 360.0
-            
-        elif body == "Jupiter":
-            L = (34.351519 + 3034.905674 * T) % 360.0
-            M = math.radians((20.0202 + 3034.690 * T) % 360.0)
-            C = (5.555 * math.sin(M) + 0.166 * math.sin(2 * M))
-            return (L + C) % 360.0
+        elif body in cls.JPL_ORBITAL_ELEMENTS and body != "Earth":
+            xe, ye, _ = cls._heliocentric_xyz_j2000("Earth", T)
+            xp, yp, _ = cls._heliocentric_xyz_j2000(body, T)
+            lon_j2000 = math.degrees(math.atan2(yp - ye, xp - xe)) % 360.0
+            # Precesión general de los equinoccios en longitud eclíptica desde J2000.0
+            precession = 1.396971278 * T + 0.000308889 * T * T
+            return (lon_j2000 + precession) % 360.0
 
-        elif body == "Saturn":
-            L = (50.077444 + 1223.511069 * T) % 360.0
-            M = math.radians((317.0207 + 1221.3415 * T) % 360.0)
-            C = (6.270 * math.sin(M) + 0.207 * math.sin(2 * M))
-            return (L + C) % 360.0
-
-        elif body == "Uranus":
-            L = (314.055005 + 429.864056 * T) % 360.0
-            M = math.radians((141.0499 + 428.1301 * T) % 360.0)
-            C = (5.305 * math.sin(M) + 0.180 * math.sin(2 * M))
-            return (L + C) % 360.0
-
-        elif body == "Neptune":
-            L = (304.348665 + 219.883309 * T) % 360.0
-            M = math.radians((256.2250 + 218.4594 * T) % 360.0)
-            C = (1.030 * math.sin(M) + 0.006 * math.sin(2 * M))
-            return (L + C) % 360.0
-
-        elif body == "Pluto":
-            L = (238.96 + 145.2078 * T) % 360.0
-            M = math.radians((14.882 + 145.18 * T) % 360.0)
-            C = 2.83 * math.sin(M)
-            return (L + C) % 360.0
-            
         return 0.0
 
     @staticmethod
@@ -6269,8 +6283,8 @@ Evita clichés románticos o esotéricos pasivos. Habla desde la cibernética de
         </div>
         <div class="meta-box">
             <h3 style="margin-top:0; color:#00f0ff;">🧭 Telemetría Astronómica & Coordenadas Natales</h3>
-            <p><b>Operador / Perfil:</b> {profile_name}</p>
-            <p><b>Ubicación Geográfica:</b> {self.geo_country} — {self.geo_city} (Lat: {self.geo_lat:+.4f}°, Lon: {self.geo_lon:+.4f}°)</p>
+            <p><b>Operador / Perfil:</b> {html.escape(profile_name)}</p>
+            <p><b>Ubicación Geográfica:</b> {html.escape(self.geo_country)} — {html.escape(self.geo_city)} (Lat: {self.geo_lat:+.4f}°, Lon: {self.geo_lon:+.4f}°)</p>
             <p><b>Fecha & Hora Local:</b> {dt_local_str} (UTC {self.utc_offset_hours:+.1f}h) &nbsp;|&nbsp; <b>UTC:</b> {dt_utc_str}</p>
             <p><b>Sol Natal (Trabajo de Vida):</b> {cosmic_26.get('sol_natal_lon',0):.2f}° (V{spheres_26['Trabajo de Vida']['coord_str']})</p>
             <p><b>Punto Pre-natal (-88° Arco Solar Kepler):</b> {cosmic_26.get('sol_design_lon',0):.2f}° (V{spheres_26['Resplandor']['coord_str']}) • {cosmic_26.get('kepler_days_prior',0):.2f} días previos</p>

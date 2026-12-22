@@ -72,7 +72,7 @@ except ImportError:
 # SECCIÓN 1: DATOS DE LA MATRIZ DE 64 VÓRTICES RESONANTES Y CLÚSTERS BIOQUÍMICOS
 # ══════════════════════════════════════════════════════════════════════════════
 
-# Secuencia geométrica del Hexa-Mandala de 64 hexagramas anclado en 302.0° (Vórtice Resonante 41)
+# Secuencia geométrica del Hexa-Mandala de 64 vórtices resonantes anclado en 302.0° (Vórtice Resonante 41)
 HEXA_MANDALA_ORDER = [
     41, 19, 13, 49, 30, 55, 37, 63, 22, 36, 25, 17, 21, 51, 42, 3,
     27, 24, 2, 23, 8, 20, 16, 35, 45, 12, 15, 52, 39, 53, 62, 56,
@@ -424,7 +424,7 @@ SPHERES_METADATA = {
         "origen": "Marte Pre-natal (Motor de Acción)",
         "simbolo": "♂",
         "color": "#ef4444",
-        "impacto": "Herida sagrada transmutada en don de servicio motor y liderazgo en la red."
+        "impacto": "Herida sagrada transmutada en coherencia de servicio motor y liderazgo en la red."
     },
     "Cultura": {
         "secuencia": "Abundancia",
@@ -447,7 +447,7 @@ SPHERES_METADATA = {
         "origen": "Nodo Norte Natal",
         "simbolo": "☊",
         "color": "#38bdf8",
-        "impacto": "Paisaje atencional y social maduro donde el Don consciente se materializa en el colectivo."
+        "impacto": "Paisaje atencional y social maduro donde la Coherencia consciente se materializa en el colectivo."
     },
     "Entorno Temprano (Nodo Sur Natal)": {
         "secuencia": "Entorno",
@@ -563,7 +563,7 @@ SPHERES_METADATA = {
         "origen": "Mercurio Natal (Consciente)",
         "simbolo": "☿",
         "color": "#06b6d4",
-        "impacto": "Interfaz verbal, expresión y traducción del Don en lenguaje estructurado comprensible."
+        "impacto": "Interfaz verbal, expresión y traducción de la Coherencia en lenguaje estructurado comprensible."
     },
     "Voz Celular (Mercurio Design)": {
         "secuencia": "Transpersonal",
@@ -778,7 +778,33 @@ class CelestialMechanicsEngine:
     THETA_0 = 302.0           # Punto de anclaje de la rueda (aprox 2° Acuario, Clave 41)
     SECTOR_KEY = 5.625        # 360° / 64 = 5° 37' 30"
     SECTOR_LINE = 0.9375      # 5.625° / 6 = 56' 15"
+    SECTOR_COLOR = SECTOR_LINE / 6.0   # 0.15625° (9' 22.5")
+    SECTOR_TONE = SECTOR_COLOR / 6.0   # 0.0260416667° (1' 33.75")
+    SECTOR_BASE = SECTOR_TONE / 5.0    # 0.0052083333° (18.75")
     FUZZY_THRESHOLD = 0.1     # Umbral de frontera difusa (en grados)
+    C_LIGHT_AU_PER_DAY = 173.1446326846693
+
+    @staticmethod
+    def estimate_delta_t_seconds(year_float: float) -> float:
+        """Estima ΔT = TT - UTC en segundos (polinomios NASA / Espenak & Meeus)."""
+        if year_float < 1900.0:
+            t = (year_float - 1820.0) / 100.0
+            return -20.0 + 32.0 * t * t
+        elif year_float < 1986.0:
+            t = year_float - 1975.0
+            return 45.45 + 1.067 * t - (t ** 2) / 260.0 - (t ** 3) / 718.0
+        elif year_float < 2005.0:
+            t = year_float - 2000.0
+            return 63.86 + 0.3345 * t - 0.060374 * (t ** 2) + 0.0017275 * (t ** 3) + 0.000651814 * (t ** 4) + 0.00002373599 * (t ** 5)
+        elif year_float < 2017.0:
+            t = year_float - 2005.0
+            return 64.69 + 0.375 * t
+        elif year_float < 2030.0:
+            t = year_float - 2020.0
+            return 69.18 + 0.04 * t
+        else:
+            t = year_float - 2000.0
+            return 62.92 + 0.32217 * t + 0.005589 * (t ** 2)
 
     @staticmethod
     def gregorian_to_jdn_utc(dt_utc: datetime) -> float:
@@ -796,6 +822,13 @@ class CelestialMechanicsEngine:
         B = 2 - A + (A // 4)
         jd = int(365.25 * (y + 4716)) + int(30.6001 * (m + 1)) + d + hour_fraction + B - 1524.5
         return jd
+
+    @classmethod
+    def gregorian_to_jd_tt(cls, dt_utc: datetime) -> float:
+        """Calcula el Día Juliano en Tiempo Terrestre Dinámico (TT = UTC + ΔT)."""
+        jd_utc = cls.gregorian_to_jdn_utc(dt_utc)
+        year_f = dt_utc.year + (dt_utc.month - 0.5) / 12.0
+        return jd_utc + cls.estimate_delta_t_seconds(year_f) / 86400.0
 
     @classmethod
     def solar_ecliptic_longitude_from_jd(cls, jd: float) -> float:
@@ -825,7 +858,7 @@ class CelestialMechanicsEngine:
         app_lon = (true_lon - 0.00569 - 0.00478 * math.sin(omega)) % 360.0
         return app_lon
 
-    # Elementos orbitales keplerianos J2000.0 (Standish 1992, Tabla 1: 1800–2050 d. C.)
+    # Elementos orbitales keplerianos J2000.0 (Standish 1992, Tabla 1: 1800–2050 d. C.) + Quirón (2060)
     # (a0, a_dot, e0, e_dot, I0, I_dot, L0, L_dot, wbar0, wbar_dot, node0, node_dot)
     JPL_ORBITAL_ELEMENTS = {
         "Mercury": (0.38709927,  0.00000037, 0.20563593,  0.00001906,  7.00497902, -0.00594749, 252.25032350, 149472.67411175,  77.45779628,  0.16047689,  48.33076593, -0.12534081),
@@ -837,7 +870,92 @@ class CelestialMechanicsEngine:
         "Uranus":  (19.18916464, -0.00196176, 0.04725744, -0.00004397, 0.77263783, -0.00242939, 313.23810451,    428.48202785, 170.95427630,  0.40805281,  74.01692503,  0.04240589),
         "Neptune": (30.06992276,  0.00026291, 0.00859048,  0.00005105, 1.77004347,  0.00035372, -55.12002969,    218.45945325,  44.96476227, -0.32241464, 131.78422574, -0.00508664),
         "Pluto":   (39.48211675, -0.00031596, 0.24882730,  0.00005170, 17.14001206, 0.00004818, 238.92903833,    145.20780515, 224.06891629, -0.04062942, 110.30393684, -0.01183482),
+        "Chiron":  (13.69800000,  0.00000000, 0.38270000,  0.00000000,  6.93000000,  0.00000000, 216.46400000,    709.22000000, 188.95000000,  0.00000000, 209.39000000,  0.00000000),
     }
+
+    # Serie Lunar de Jean Meeus Cap. 47 (Tabla 47.A: 30 términos de longitud/distancia; Tabla 47.B: 20 de latitud)
+    MOON_LON_DIST_TERMS = [
+        (0,0,1,0, 6288774, -20905355), (2,0,-1,0, 1274027, -3699111), (2,0,0,0, 658314, -2955968),
+        (0,0,2,0, 213618, -569925), (0,1,0,0, -185116, 48888), (0,0,0,2, -114332, -3149),
+        (2,0,-2,0, 58793, 246158), (2,-1,-1,0, 57066, -152138), (2,0,1,0, 53322, -170733),
+        (2,-1,0,0, 45758, -204586), (0,1,-1,0, -40923, -129620), (1,0,0,0, -34720, 108743),
+        (0,1,1,0, -30383, 104755), (2,0,0,-2, 15327, 10321), (0,0,1,2, -12528, 0),
+        (0,0,1,-2, 10980, 79661), (4,0,-1,0, 10675, -34782), (0,0,3,0, 10034, -23210),
+        (4,0,-2,0, 8548, -21636), (2,1,-1,0, -7888, 24208), (2,1,0,0, -6766, 30824),
+        (1,0,-1,0, -5163, -8379), (1,1,0,0, 4987, -16675), (2,-1,1,0, 4036, -12831),
+        (2,0,2,0, 3994, -10445), (4,0,0,0, 3861, -11650), (2,0,-3,0, 3665, 14403),
+        (0,1,-2,0, -2689, -7003), (2,0,-1,2, -2602, 0), (2,-1,-2,0, 2390, 10056),
+    ]
+    MOON_LAT_TERMS = [
+        (0,0,0,1, 5128122), (0,0,1,1, 280602), (0,0,1,-1, 277693), (2,0,0,-1, 173237),
+        (2,0,-1,1, 55413), (2,0,-1,-1, 46271), (2,0,0,1, 32573), (0,0,2,1, 17198),
+        (2,0,1,-1, 9266), (0,0,2,-1, 8822), (2,-1,0,-1, 8216), (2,0,-2,-1, 4324),
+        (2,0,1,1, 4200), (2,1,0,-1, -3359), (2,-1,-1,1, 2463), (2,-1,0,1, 2211),
+        (2,-1,-1,-1, 2065), (0,1,-1,-1, -1870), (4,0,-1,-1, 1828), (0,1,0,1, -1794),
+    ]
+
+    @classmethod
+    def _calculate_moon_meeus47(cls, jd_tt: float) -> Tuple[float, float, float, float]:
+        """Retorna (lon_deg, lat_deg, dist_km, pi_deg) de la Luna según Meeus Cap. 47 (ELP-2000/82)."""
+        T = (jd_tt - 2451545.0) / 36525.0
+        Lp = (218.3164477 + 481267.88123421 * T - 0.0015786 * T**2 + T**3 / 538841.0 - T**4 / 65194000.0) % 360.0
+        D  = (297.8501921 + 445267.1114034 * T - 0.0018819 * T**2 + T**3 / 545868.0 - T**4 / 113065000.0) % 360.0
+        M  = (357.5291092 + 35999.0502909 * T - 0.0001536 * T**2 + T**3 / 24490000.0) % 360.0
+        Mp = (134.9633964 + 477198.8675055 * T + 0.0087414 * T**2 + T**3 / 69699.0 - T**4 / 14712000.0) % 360.0
+        F  = (93.2720950  + 483202.0175233 * T - 0.0036539 * T**2 - T**3 / 3526000.0 + T**4 / 863310000.0) % 360.0
+        A1 = (119.75 + 131.849 * T) % 360.0
+        A2 = (53.09 + 479264.290 * T) % 360.0
+        A3 = (313.45 + 481266.484 * T) % 360.0
+        E = 1.0 - 0.002516 * T - 0.0000074 * T**2
+
+        sum_l, sum_r = 0.0, 0.0
+        for d, m, mp, f, sl, sr in cls.MOON_LON_DIST_TERMS:
+            arg = math.radians(d * D + m * M + mp * Mp + f * F)
+            ef = (E ** abs(m)) if m != 0 else 1.0
+            sum_l += sl * ef * math.sin(arg)
+            sum_r += sr * ef * math.cos(arg)
+        sum_l += 3958.0 * math.sin(math.radians(A1)) + 1962.0 * math.sin(math.radians(Lp - F)) + 318.0 * math.sin(math.radians(A2))
+
+        sum_b = 0.0
+        for d, m, mp, f, sb in cls.MOON_LAT_TERMS:
+            arg = math.radians(d * D + m * M + mp * Mp + f * F)
+            ef = (E ** abs(m)) if m != 0 else 1.0
+            sum_b += sb * ef * math.sin(arg)
+        sum_b += (
+            -2235.0 * math.sin(math.radians(Lp))
+            + 382.0 * math.sin(math.radians(A3))
+            + 175.0 * math.sin(math.radians(A1 - F))
+            + 175.0 * math.sin(math.radians(A1 + F))
+            + 127.0 * math.sin(math.radians(Lp - Mp))
+            - 115.0 * math.sin(math.radians(Lp + Mp))
+        )
+
+        omega = math.radians((125.04452 - 1934.136261 * T) % 360.0)
+        dpsi = -0.00478 * math.sin(omega)
+        lon = (Lp + sum_l / 1e6 + dpsi) % 360.0
+        lat = sum_b / 1e6
+        dist_km = 385000.56 + sum_r / 1000.0
+        pi_deg = math.degrees(math.asin(6378.14 / max(1000.0, dist_km)))
+        return lon, lat, dist_km, pi_deg
+
+    @classmethod
+    def _calculate_true_lunar_node(cls, jd_tt: float) -> float:
+        """Calcula el Nodo Lunar Ascendente Verdadero (osculante) en grados tropicales."""
+        T = (jd_tt - 2451545.0) / 36525.0
+        omega = (125.0445550 - 1934.1361849 * T + 0.0020762 * T**2 + T**3 / 467410.0 - T**4 / 60616000.0) % 360.0
+        D  = math.radians((297.8501921 + 445267.1114034 * T) % 360.0)
+        M  = math.radians((357.5291092 + 35999.0502909 * T) % 360.0)
+        Mp = math.radians((134.9633964 + 477198.8675055 * T) % 360.0)
+        F  = math.radians((93.2720950  + 483202.0175233 * T) % 360.0)
+        d_node = (
+            -1.4979 * math.sin(2.0 * (D - F))
+            - 0.1500 * math.sin(M)
+            - 0.1226 * math.sin(2.0 * D)
+            + 0.1176 * math.sin(2.0 * F)
+            - 0.0801 * math.sin(2.0 * (Mp - F))
+        )
+        dpsi = -0.00478 * math.sin(math.radians(omega))
+        return (omega + d_node + dpsi) % 360.0
 
     @classmethod
     def _heliocentric_xyz_j2000(cls, body: str, T: float) -> Tuple[float, float, float]:
@@ -873,11 +991,11 @@ class CelestialMechanicsEngine:
         return x, y, z
 
     @classmethod
-    def calculate_planetary_longitude(cls, jd: float, body: str) -> float:
+    def calculate_planetary_longitude(cls, jd: float, body: str, use_true_node: bool = True) -> float:
         """
-        Calcula la longitud eclíptica tropical geocéntrica de cuerpos del Sistema Hologénico
-        (Sol, Tierra, Luna, Nodos Lunares, Mercurio, Venus, Marte, Júpiter, Saturno, Urano, Neptuno, Plutón)
-        mediante efemérides solares Meeus y transformación vectorial heliocéntrica->geocéntrica JPL (Standish 1992).
+        Calcula la longitud eclíptica tropical aparente geocéntrica de cuerpos del Sistema Hologénico
+        (Sol, Tierra, Luna Meeus Cap. 47, Nodo Verdadero/Medio, Mercurio–Plutón con tiempo-luz,
+        nutación y aberración anual, y Quirón) en grados [0.0, 360.0).
         """
         T = (jd - 2451545.0) / 36525.0
 
@@ -888,35 +1006,38 @@ class CelestialMechanicsEngine:
             return (cls.solar_ecliptic_longitude_from_jd(jd) + 180.0) % 360.0
 
         if body == "Moon":
-            # Longitud lunar aproximada de alta fidelidad
-            L0 = (218.3164477 + 481267.88123421 * T - 0.0015786 * T * T) % 360.0
-            M_sun = math.radians((357.52911 + 35999.05029 * T) % 360.0)
-            M_moon = math.radians((134.96340 + 477198.867505 * T) % 360.0)
-            F = math.radians((93.272095 + 483202.017523 * T) % 360.0)
-            D = math.radians((297.850192 + 445267.111403 * T) % 360.0)
-            
-            lon = L0 + 6.289 * math.sin(M_moon) - 1.274 * math.sin(2 * D - M_moon)
-            lon += 0.658 * math.sin(2 * D) - 0.214 * math.sin(2 * M_moon)
-            lon -= 0.186 * math.sin(M_sun) - 0.114 * math.sin(2 * F)
-            return lon % 360.0
+            return cls._calculate_moon_meeus47(jd)[0]
+
+        if body == "TrueNode":
+            return cls._calculate_true_lunar_node(jd)
+
+        if body == "MeanNode":
+            return (125.0445550 - 1934.1361849 * T + 0.0020762 * T * T) % 360.0
 
         elif body == "NorthNode":
-            # Nodo Lunar Ascendente Medio
-            omega = (125.04452 - 1934.136261 * T + 0.0020708 * T * T) % 360.0
-            return omega
+            return cls._calculate_true_lunar_node(jd) if use_true_node else (125.0445550 - 1934.1361849 * T + 0.0020762 * T * T) % 360.0
 
         elif body == "SouthNode":
-            # Nodo Lunar Descendente (Antípoda exacta a 180°)
-            omega = (125.04452 - 1934.136261 * T + 0.0020708 * T * T) % 360.0
-            return (omega + 180.0) % 360.0
+            north = cls.calculate_planetary_longitude(jd, "NorthNode", use_true_node=use_true_node)
+            return (north + 180.0) % 360.0
 
         elif body in cls.JPL_ORBITAL_ELEMENTS and body != "Earth":
-            xe, ye, _ = cls._heliocentric_xyz_j2000("Earth", T)
-            xp, yp, _ = cls._heliocentric_xyz_j2000(body, T)
+            xe, ye, ze = cls._heliocentric_xyz_j2000("Earth", T)
+            xp0, yp0, zp0 = cls._heliocentric_xyz_j2000(body, T)
+            dist_au = math.sqrt((xp0 - xe) ** 2 + (yp0 - ye) ** 2 + (zp0 - ze) ** 2)
+            # Retardo de tiempo-luz (tau = delta / c)
+            T_ret = ((jd - dist_au / cls.C_LIGHT_AU_PER_DAY) - 2451545.0) / 36525.0
+            xp, yp, _ = cls._heliocentric_xyz_j2000(body, T_ret)
             lon_j2000 = math.degrees(math.atan2(yp - ye, xp - xe)) % 360.0
-            # Precesión general de los equinoccios en longitud eclíptica desde J2000.0
+
+            # Precesión general + Nutación IAU + Aberración anual
             precession = 1.396971278 * T + 0.000308889 * T * T
-            return (lon_j2000 + precession) % 360.0
+            omega = math.radians((125.04452 - 1934.136261 * T) % 360.0)
+            L_sun = math.radians((280.4665 + 36000.7698 * T) % 360.0)
+            dpsi = (-17.20 * math.sin(omega) - 1.32 * math.sin(2.0 * L_sun)) / 3600.0
+            sun_lon_deg = (math.degrees(math.atan2(-ye, -xe)) + precession) % 360.0
+            aberration = -(20.49552 / 3600.0) * math.cos(math.radians(sun_lon_deg - (lon_j2000 + precession)))
+            return (lon_j2000 + precession + dpsi + aberration) % 360.0
 
         return 0.0
 
@@ -930,136 +1051,151 @@ class CelestialMechanicsEngine:
 
     @classmethod
     def calculate_lunar_topocentric_longitude(
-        cls, 
-        jd: float, 
-        geo_lon_deg: float, 
-        lat_deg: float, 
-        lon_deg: float
+        cls,
+        jd: float,
+        geo_lon_deg: float,
+        lat_deg: float,
+        lon_deg: float,
+        geo_lat_deg: Optional[float] = None,
+        dist_km: Optional[float] = None,
+        elev_m: float = 0.0
     ) -> float:
         """
-        Calcula la corrección topocéntrica (paralaje lunar) a partir de las coordenadas terrestres:
-        Delta_lambda = - pi_luna * cos(phi) * sin(HA)
-        Donde:
-          phi: latitud geográfica terrestre (en radianes)
-          lon_deg: longitud geográfica terrestre (+ Este, - Oeste)
-          HA: ángulo horario local de la Luna (LST - alpha_luna)
-          pi_luna: paralaje horizontal ecuatorial medio de la Luna (~57' de arco = 0.9514°)
+        Calcula la longitud eclíptica topocéntrica rigurosa de la Luna sobre el elipsoide WGS84 (Meeus Cap. 40),
+        incorporando latitud eclíptica lunar β, distancia instantánea Δ_km, achatamiento terrestre y altitud.
         """
-        # 1. Tiempo Sidéreo Local (LST) en grados
-        gmst_h = cls.calculate_greenwich_mean_sidereal_time_hours(jd)
-        lst_deg = (gmst_h * 15.0 + lon_deg) % 360.0
-        
-        # 2. Ascensión recta aproximada de la Luna (alpha_luna)
-        eps_rad = math.radians(23.4392911) # Oblicuidad media de la eclíptica
-        lambda_rad = math.radians(geo_lon_deg)
-        y = math.sin(lambda_rad) * math.cos(eps_rad)
-        x = math.cos(lambda_rad)
-        alpha_luna_deg = math.degrees(math.atan2(y, x)) % 360.0
-        
-        # 3. Ángulo Horario Local (HA)
-        ha_deg = (lst_deg - alpha_luna_deg + 180.0) % 360.0 - 180.0
-        ha_rad = math.radians(ha_deg)
-        phi_rad = math.radians(lat_deg)
-        
-        # 4. Paralaje horizontal ecuatorial medio de la Luna (~57' de arco = 0.9514°)
-        pi_luna_deg = 0.9514
-        
-        # 5. Corrección de paralaje en longitud eclíptica
-        delta_lambda = - pi_luna_deg * math.cos(phi_rad) * math.sin(ha_rad)
-        
-        topo_lon = (geo_lon_deg + delta_lambda) % 360.0
-        return topo_lon
+        if geo_lat_deg is None or dist_km is None:
+            _, m_lat, m_dist, _ = cls._calculate_moon_meeus47(jd)
+            if geo_lat_deg is None:
+                geo_lat_deg = m_lat
+            if dist_km is None:
+                dist_km = m_dist
+
+        T = (jd - 2451545.0) / 36525.0
+        eps = math.radians(23.4392911 - 0.0130042 * T)
+        lam = math.radians(geo_lon_deg)
+        bet = math.radians(geo_lat_deg)
+
+        # Eclíptica geocéntrica -> Ecuatorial geocéntrica (RA, Dec)
+        sin_dec = math.sin(bet) * math.cos(eps) + math.cos(bet) * math.sin(eps) * math.sin(lam)
+        dec = math.asin(max(-1.0, min(1.0, sin_dec)))
+        ra = math.atan2(math.sin(lam) * math.cos(eps) - math.tan(bet) * math.sin(eps), math.cos(lam))
+
+        # Constantes WGS84 del observador (Meeus Cap. 11)
+        a_earth = 6378137.0
+        f_earth = 1.0 / 298.257223563
+        b_a = 1.0 - f_earth
+        phi = math.radians(lat_deg)
+        u = math.atan(b_a * math.tan(phi))
+        rho_sin_phi = b_a * math.sin(u) + (elev_m / a_earth) * math.sin(phi)
+        rho_cos_phi = math.cos(u) + (elev_m / a_earth) * math.cos(phi)
+
+        sin_pi = (a_earth / 1000.0) / max(1000.0, dist_km)
+
+        # Tiempo Sidéreo Aparente Local (LAST)
+        gmst_deg = cls.calculate_greenwich_mean_sidereal_time_hours(jd) * 15.0
+        omega = math.radians((125.04452 - 1934.136261 * T) % 360.0)
+        gast_deg = gmst_deg - 0.00478 * math.sin(omega) * math.cos(eps)
+        lst = math.radians((gast_deg + lon_deg) % 360.0)
+        H = lst - ra
+
+        denom = math.cos(dec) - rho_cos_phi * sin_pi * math.cos(H)
+        d_ra = math.atan2(-rho_cos_phi * sin_pi * math.sin(H), denom)
+        ra_topo = ra + d_ra
+        dec_topo = math.atan2((math.sin(dec) - rho_sin_phi * sin_pi) * math.cos(d_ra), denom)
+
+        lon_topo = math.degrees(math.atan2(math.sin(ra_topo) * math.cos(eps) + math.tan(dec_topo) * math.sin(eps), math.cos(ra_topo))) % 360.0
+        return lon_topo
 
     @classmethod
     def solve_prenatal_solar_design(cls, dt_utc: datetime) -> Tuple[datetime, float, float, int]:
         """
-        Paso 2: Resuelve mediante el método de Newton-Raphson / bisección el tiempo exacto t_design < t_0
-        tal que: lambda_sol(t_design) = (lambda_sol(t_0) - 88.0°) mod 360°.
-        Cumple la Segunda Ley de Kepler (arco solar real vs. 88 días calendario planos).
+        Resuelve mediante Newton-Raphson con derivada angular instantánea y escala TT el instante t_design < t_0
+        tal que: lambda_sol(t_design) = (lambda_sol(t_0) - 88.0°) mod 360° (tolerancia 1e-9°).
         """
-        jd_0 = cls.gregorian_to_jdn_utc(dt_utc)
-        lambda_natal = cls.solar_ecliptic_longitude_from_jd(jd_0)
+        jd_0_tt = cls.gregorian_to_jd_tt(dt_utc)
+        lambda_natal = cls.solar_ecliptic_longitude_from_jd(jd_0_tt)
         target_lambda = (lambda_natal - 88.0) % 360.0
-        
-        # Estimación inicial: el Sol recorre aprox 0.9856° por día
+
         delta_days_estimate = 88.0 / 0.9856
         t_guess = dt_utc - timedelta(days=delta_days_estimate)
-        
-        # Bucle de convergencia de Newton-Raphson
+
         iterations = 0
         max_iter = 25
-        tolerance_deg = 1e-6 # Menos de 0.0036 segundos de arco
-        
-        for i in range(max_iter):
+        tolerance_deg = 1e-9
+
+        for _ in range(max_iter):
             iterations += 1
-            jd_guess = cls.gregorian_to_jdn_utc(t_guess)
-            curr_lon = cls.solar_ecliptic_longitude_from_jd(jd_guess)
-            
-            # Error angular con envoltura circular en [-180, 180]
+            jd_g = cls.gregorian_to_jd_tt(t_guess)
+            curr_lon = cls.solar_ecliptic_longitude_from_jd(jd_g)
             error_deg = (curr_lon - target_lambda + 180.0) % 360.0 - 180.0
-            
             if abs(error_deg) < tolerance_deg:
                 break
-                
-            # Velocidad angular instantánea del Sol aprox
-            correction_days = error_deg / 0.9856
+            lon_p = cls.solar_ecliptic_longitude_from_jd(jd_g + 0.01)
+            lon_m = cls.solar_ecliptic_longitude_from_jd(jd_g - 0.01)
+            inst_speed = ((lon_p - lon_m + 180.0) % 360.0 - 180.0) / 0.02
+            if abs(inst_speed) < 0.5:
+                inst_speed = 0.9856
+            correction_days = error_deg / inst_speed
             t_guess = t_guess - timedelta(days=correction_days)
 
-        jd_final = cls.gregorian_to_jdn_utc(t_guess)
+        jd_final = cls.gregorian_to_jd_tt(t_guess)
         final_lambda = cls.solar_ecliptic_longitude_from_jd(jd_final)
         return t_guess, lambda_natal, final_lambda, iterations
 
     @classmethod
-    def map_longitude_to_key_and_line(cls, longitude: float) -> Dict[str, Any]:
+    def map_longitude_to_key_and_line(cls, longitude: float, angular_speed_deg_per_day: float = 0.9856) -> Dict[str, Any]:
         """
-        Mapeo modular sobre el HEXA-MANDALA de 64 vórtices resonantes y 6 puertos de línea,
-        incluyendo evaluación de superposición cuántica de fronteras difusas (Fuzzy Cusp).
+        Mapeo modular de 5 niveles sobre el HEXA-MANDALA:
+        Vórtice (64, 5.625°) -> Línea (6, 0.9375°) -> Color (6, 0.15625°) -> Tono (6, 0.02604°) -> Base (5, 0.00521°),
+        con superposición suave C^1 en cúspides difusas y margen temporal en minutos.
         """
         lon = longitude % 360.0
         theta_rel = (lon - cls.THETA_0) % 360.0
-        
+
         key_idx = int(theta_rel // cls.SECTOR_KEY)
         key_num = HEXA_MANDALA_ORDER[key_idx]
-        
+
         within_key = theta_rel % cls.SECTOR_KEY
-        line_num = int(within_key // cls.SECTOR_LINE) + 1
-        line_num = min(6, max(1, line_num))
-        
+        line_num = min(6, max(1, int(within_key // cls.SECTOR_LINE) + 1))
+
         within_line = within_key % cls.SECTOR_LINE
-        
+        color_num = min(6, max(1, int(within_line // cls.SECTOR_COLOR) + 1))
+        within_color = within_line % cls.SECTOR_COLOR
+        tone_num = min(6, max(1, int(within_color // cls.SECTOR_TONE) + 1))
+        within_tone = within_color % cls.SECTOR_TONE
+        base_num = min(5, max(1, int(within_tone // cls.SECTOR_BASE) + 1))
+
         # Análisis de frontera difusa (distancia a la cúspide más cercana)
         dist_to_prev_line = within_line
         dist_to_next_line = cls.SECTOR_LINE - within_line
         min_dist_line = min(dist_to_prev_line, dist_to_next_line)
-        
+        cusp_margin_minutes = round((min_dist_line / max(0.01, abs(angular_speed_deg_per_day))) * 1440.0, 1)
+
         is_fuzzy = min_dist_line < cls.FUZZY_THRESHOLD
-        fuzzy_info = None
-        
         if is_fuzzy:
             if dist_to_prev_line < dist_to_next_line:
-                # Cerca de la frontera inferior
                 adj_line = line_num - 1
                 if adj_line < 1:
-                    adj_key_idx = (key_idx - 1) % 64
-                    adj_key = HEXA_MANDALA_ORDER[adj_key_idx]
+                    adj_key = HEXA_MANDALA_ORDER[(key_idx - 1) % 64]
                     adj_line = 6
                 else:
                     adj_key = key_num
                 dist = dist_to_prev_line
             else:
-                # Cerca de la frontera superior
                 adj_line = line_num + 1
                 if adj_line > 6:
-                    adj_key_idx = (key_idx + 1) % 64
-                    adj_key = HEXA_MANDALA_ORDER[adj_key_idx]
+                    adj_key = HEXA_MANDALA_ORDER[(key_idx + 1) % 64]
                     adj_line = 1
                 else:
                     adj_key = key_num
                 dist = dist_to_next_line
-                
-            weight_current = 0.5 + (dist / (2.0 * cls.FUZZY_THRESHOLD))
+
+            # Transición suave diferenciable C^1 (coseno/seno)
+            u = max(0.0, min(1.0, dist / cls.FUZZY_THRESHOLD))
+            weight_current = 0.5 + 0.5 * math.sin(0.5 * math.pi * u)
             weight_adj = 1.0 - weight_current
-            
+
             fuzzy_info = {
                 "active": True,
                 "current": f"{key_num}.{line_num}",
@@ -1067,7 +1203,8 @@ class CelestialMechanicsEngine:
                 "weight_current": round(weight_current, 3),
                 "weight_adjacent": round(weight_adj, 3),
                 "distance_arcmin": round(dist * 60.0, 2),
-                "nota": f"Superposición de estados: {round(weight_current*100,1)}% [{key_num}.{line_num}] + {round(weight_adj*100,1)}% [{adj_key}.{adj_line}]."
+                "margin_minutes": cusp_margin_minutes,
+                "nota": f"Superposición C¹: {round(weight_current*100,1)}% [{key_num}.{line_num}] + {round(weight_adj*100,1)}% [{adj_key}.{adj_line}]."
             }
         else:
             fuzzy_info = {
@@ -1075,6 +1212,7 @@ class CelestialMechanicsEngine:
                 "current": f"{key_num}.{line_num}",
                 "weight_current": 1.0,
                 "weight_adjacent": 0.0,
+                "margin_minutes": cusp_margin_minutes,
                 "nota": "Coordenada estable dentro del centro del cuanto."
             }
 
@@ -1082,13 +1220,18 @@ class CelestialMechanicsEngine:
         ent = key_data.get("entropia", key_data.get("sombra", ""))
         coh = key_data.get("coherencia", key_data.get("don", ""))
         res = key_data.get("resonancia", key_data.get("siddhi", ""))
-        
+
         return {
             "longitude": round(lon, 4),
             "theta_rel": round(theta_rel, 4),
             "key": key_num,
             "line": line_num,
+            "color_sub": color_num,
+            "tone": tone_num,
+            "base": base_num,
             "coord_str": f"{key_num}.{line_num}",
+            "full_quantum_str": f"{key_num}.{line_num}.{color_num}.{tone_num}.{base_num}",
+            "cusp_margin_minutes": cusp_margin_minutes,
             "bits": key_data.get("bits", "000000"),
             "entropia": ent,
             "coherencia": coh,
@@ -1104,41 +1247,42 @@ class CelestialMechanicsEngine:
 
     @classmethod
     def calculate_activation_matrix(
-        cls, 
-        dt_utc: datetime, 
-        lat_deg: float = 40.4168, 
-        lon_deg: float = -3.7038, 
+        cls,
+        dt_utc: datetime,
+        lat_deg: float = 40.4168,
+        lon_deg: float = -3.7038,
         use_topocentric: bool = True,
-        matrix_mode: str = "canonical"
+        matrix_mode: str = "canonical",
+        use_true_node: bool = True
     ) -> Dict[str, Any]:
         """
-        Calcula el Perfil Hologénetico según el Modo de Matriz activo:
-        - 'canonical' (11 Esferas): Activación (4), Venus (4), Abundancia (3).
-        - 'nodes' (15 Esferas): Las 11 Canónicas + 4 Nodos Lunares del Entorno.
-        - 'polar_not' (22 Esferas): Las 11 Canónicas + 11 Esferas Espejo de Polaridad NOT bit a bit.
-        - 'cosmic_26' (26 Esferas): Las 13 activaciones celestes Conscientes + 13 Inconscientes (Transpersonales).
+        Calcula el Perfil Hologénetico según el Modo de Matriz activo con escala dinámica TT,
+        Luna Meeus Cap. 47, paralaje topocéntrico WGS84 3D y Nodo Verdadero/Medio.
         """
         t_design, lambda_sol_natal, lambda_sol_design, iters = cls.solve_prenatal_solar_design(dt_utc)
-        
+
         lambda_tierra_natal = (lambda_sol_natal + 180.0) % 360.0
         lambda_tierra_design = (lambda_sol_design + 180.0) % 360.0
-        
-        jd_0 = cls.gregorian_to_jdn_utc(dt_utc)
-        jd_design = cls.gregorian_to_jdn_utc(t_design)
-        
-        # 1-4. Secuencia de Activación Canónica
+
+        jd_0_utc = cls.gregorian_to_jdn_utc(dt_utc)
+        jd_design_utc = cls.gregorian_to_jdn_utc(t_design)
+        jd_0 = cls.gregorian_to_jd_tt(dt_utc)
+        jd_design = cls.gregorian_to_jd_tt(t_design)
+
+        # 1-4. Circuito de Activación Primaria
         spheres = {
             "Trabajo de Vida": cls.map_longitude_to_key_and_line(lambda_sol_natal),
             "Evolución": cls.map_longitude_to_key_and_line(lambda_tierra_natal),
             "Resplandor": cls.map_longitude_to_key_and_line(lambda_sol_design),
             "Propósito": cls.map_longitude_to_key_and_line(lambda_tierra_design),
         }
-        
-        # 5-8. Secuencia de Venus (con Paralaje Lunar Topocéntrico para la Esfera de la Atracción)
-        lon_moon_design_geo = cls.calculate_planetary_longitude(jd_design, "Moon")
+
+        # 5-8. Circuito Relacional (con Paralaje Lunar Topocéntrico WGS84 3D para la Esfera de la Atracción)
+        lon_moon_design_geo, lat_moon_design, dist_moon_design, _ = cls._calculate_moon_meeus47(jd_design)
         if use_topocentric:
             lon_moon_design = cls.calculate_lunar_topocentric_longitude(
-                jd_design, lon_moon_design_geo, lat_deg, lon_deg
+                jd_design_utc, lon_moon_design_geo, lat_deg, lon_deg,
+                geo_lat_deg=lat_moon_design, dist_km=dist_moon_design
             )
             parallax_delta = (lon_moon_design - lon_moon_design_geo + 180.0) % 360.0 - 180.0
         else:
@@ -1148,36 +1292,37 @@ class CelestialMechanicsEngine:
         lon_venus_natal = cls.calculate_planetary_longitude(jd_0, "Venus")
         lon_mars_natal = cls.calculate_planetary_longitude(jd_0, "Mars")
         lon_venus_design = cls.calculate_planetary_longitude(jd_design, "Venus")
-        
-        spheres["Atracción"] = cls.map_longitude_to_key_and_line(lon_moon_design)
+
+        spheres["Atracción"] = cls.map_longitude_to_key_and_line(lon_moon_design, angular_speed_deg_per_day=13.176)
         spheres["Atracción"]["geo_longitude"] = round(lon_moon_design_geo, 4)
         spheres["Atracción"]["parallax_delta_deg"] = round(parallax_delta, 4)
+        spheres["Atracción"]["lunar_distance_km"] = round(dist_moon_design, 1)
         spheres["Atracción"]["is_topocentric"] = use_topocentric
-        
-        spheres["CI (Mente)"] = cls.map_longitude_to_key_and_line(lon_venus_natal)
-        spheres["CE (Emoción)"] = cls.map_longitude_to_key_and_line(lon_mars_natal)
-        spheres["CS (Espíritu)"] = cls.map_longitude_to_key_and_line(lon_venus_design)
-        
+
+        spheres["CI (Mente)"] = cls.map_longitude_to_key_and_line(lon_venus_natal, angular_speed_deg_per_day=1.2)
+        spheres["CE (Emoción)"] = cls.map_longitude_to_key_and_line(lon_mars_natal, angular_speed_deg_per_day=0.52)
+        spheres["CS (Espíritu)"] = cls.map_longitude_to_key_and_line(lon_venus_design, angular_speed_deg_per_day=1.2)
+
         # 9-11. Circuito de Abundancia / Manifestación Material
         lon_mars_design = cls.calculate_planetary_longitude(jd_design, "Mars")
         lon_jupiter_natal = cls.calculate_planetary_longitude(jd_0, "Jupiter")
         lon_jupiter_design = cls.calculate_planetary_longitude(jd_design, "Jupiter")
-        
-        spheres["Vocación / Núcleo"] = cls.map_longitude_to_key_and_line(lon_mars_design)
-        spheres["Cultura"] = cls.map_longitude_to_key_and_line(lon_jupiter_natal)
-        spheres["Abundancia"] = cls.map_longitude_to_key_and_line(lon_jupiter_design)
+
+        spheres["Vocación / Núcleo"] = cls.map_longitude_to_key_and_line(lon_mars_design, angular_speed_deg_per_day=0.52)
+        spheres["Cultura"] = cls.map_longitude_to_key_and_line(lon_jupiter_natal, angular_speed_deg_per_day=0.083)
+        spheres["Abundancia"] = cls.map_longitude_to_key_and_line(lon_jupiter_design, angular_speed_deg_per_day=0.083)
 
         # ── EXPANSIÓN MODO 'nodes' O 'cosmic_26': 4 Nodos Lunares del Entorno ──
         if matrix_mode in ("nodes", "cosmic_26"):
-            lon_node_n_natal = cls.calculate_planetary_longitude(jd_0, "NorthNode")
-            lon_node_s_natal = cls.calculate_planetary_longitude(jd_0, "SouthNode")
-            lon_node_n_design = cls.calculate_planetary_longitude(jd_design, "NorthNode")
-            lon_node_s_design = cls.calculate_planetary_longitude(jd_design, "SouthNode")
-            
-            spheres["Entorno Maduro (Nodo Norte Natal)"] = cls.map_longitude_to_key_and_line(lon_node_n_natal)
-            spheres["Entorno Temprano (Nodo Sur Natal)"] = cls.map_longitude_to_key_and_line(lon_node_s_natal)
-            spheres["Hábitat Somático (Nodo Norte Design)"] = cls.map_longitude_to_key_and_line(lon_node_n_design)
-            spheres["Herencia Ancestral (Nodo Sur Design)"] = cls.map_longitude_to_key_and_line(lon_node_s_design)
+            lon_node_n_natal = cls.calculate_planetary_longitude(jd_0, "NorthNode", use_true_node=use_true_node)
+            lon_node_s_natal = (lon_node_n_natal + 180.0) % 360.0
+            lon_node_n_design = cls.calculate_planetary_longitude(jd_design, "NorthNode", use_true_node=use_true_node)
+            lon_node_s_design = (lon_node_n_design + 180.0) % 360.0
+
+            spheres["Entorno Maduro (Nodo Norte Natal)"] = cls.map_longitude_to_key_and_line(lon_node_n_natal, angular_speed_deg_per_day=0.053)
+            spheres["Entorno Temprano (Nodo Sur Natal)"] = cls.map_longitude_to_key_and_line(lon_node_s_natal, angular_speed_deg_per_day=0.053)
+            spheres["Hábitat Somático (Nodo Norte Design)"] = cls.map_longitude_to_key_and_line(lon_node_n_design, angular_speed_deg_per_day=0.053)
+            spheres["Herencia Ancestral (Nodo Sur Design)"] = cls.map_longitude_to_key_and_line(lon_node_s_design, angular_speed_deg_per_day=0.053)
 
         # ── EXPANSIÓN MODO 'polar_not': 11 Esferas Espejo de Polaridad NOT ──
         if matrix_mode == "polar_not":
@@ -1192,9 +1337,12 @@ class CelestialMechanicsEngine:
 
         # ── EXPANSIÓN MODO 'cosmic_26': Cuerpos Celestes Transpersonales y Luna Natal ──
         if matrix_mode == "cosmic_26":
-            lon_moon_natal_geo = cls.calculate_planetary_longitude(jd_0, "Moon")
+            lon_moon_natal_geo, lat_moon_natal, dist_moon_natal, _ = cls._calculate_moon_meeus47(jd_0)
             if use_topocentric:
-                lon_moon_natal = cls.calculate_lunar_topocentric_longitude(jd_0, lon_moon_natal_geo, lat_deg, lon_deg)
+                lon_moon_natal = cls.calculate_lunar_topocentric_longitude(
+                    jd_0_utc, lon_moon_natal_geo, lat_deg, lon_deg,
+                    geo_lat_deg=lat_moon_natal, dist_km=dist_moon_natal
+                )
             else:
                 lon_moon_natal = lon_moon_natal_geo
 
@@ -1209,18 +1357,18 @@ class CelestialMechanicsEngine:
             lon_plu_natal = cls.calculate_planetary_longitude(jd_0, "Pluto")
             lon_plu_design = cls.calculate_planetary_longitude(jd_design, "Pluto")
 
-            spheres["Motivación Consciente (Luna Natal)"] = cls.map_longitude_to_key_and_line(lon_moon_natal)
-            spheres["Voz / Comunicación (Mercurio Natal)"] = cls.map_longitude_to_key_and_line(lon_merc_natal)
-            spheres["Voz Celular (Mercurio Design)"] = cls.map_longitude_to_key_and_line(lon_merc_design)
-            spheres["Ley / Disciplina (Saturno Natal)"] = cls.map_longitude_to_key_and_line(lon_sat_natal)
-            spheres["Límites Celulares (Saturno Design)"] = cls.map_longitude_to_key_and_line(lon_sat_design)
-            spheres["Innovación / Visión (Urano Natal)"] = cls.map_longitude_to_key_and_line(lon_ura_natal)
-            spheres["Mutación Epigenética (Urano Design)"] = cls.map_longitude_to_key_and_line(lon_ura_design)
-            spheres["Mística / Aspiración (Neptuno Natal)"] = cls.map_longitude_to_key_and_line(lon_nep_natal)
-            spheres["Gracia Somática (Neptuno Design)"] = cls.map_longitude_to_key_and_line(lon_nep_design)
-            spheres["Poder de la Verdad (Plutón Natal)"] = cls.map_longitude_to_key_and_line(lon_plu_natal)
-            spheres["Regeneración Nuclear (Plutón Design)"] = cls.map_longitude_to_key_and_line(lon_plu_design)
-        
+            spheres["Motivación Consciente (Luna Natal)"] = cls.map_longitude_to_key_and_line(lon_moon_natal, angular_speed_deg_per_day=13.176)
+            spheres["Voz / Comunicación (Mercurio Natal)"] = cls.map_longitude_to_key_and_line(lon_merc_natal, angular_speed_deg_per_day=1.4)
+            spheres["Voz Celular (Mercurio Design)"] = cls.map_longitude_to_key_and_line(lon_merc_design, angular_speed_deg_per_day=1.4)
+            spheres["Ley / Disciplina (Saturno Natal)"] = cls.map_longitude_to_key_and_line(lon_sat_natal, angular_speed_deg_per_day=0.033)
+            spheres["Límites Celulares (Saturno Design)"] = cls.map_longitude_to_key_and_line(lon_sat_design, angular_speed_deg_per_day=0.033)
+            spheres["Innovación / Visión (Urano Natal)"] = cls.map_longitude_to_key_and_line(lon_ura_natal, angular_speed_deg_per_day=0.012)
+            spheres["Mutación Epigenética (Urano Design)"] = cls.map_longitude_to_key_and_line(lon_ura_design, angular_speed_deg_per_day=0.012)
+            spheres["Mística / Aspiración (Neptuno Natal)"] = cls.map_longitude_to_key_and_line(lon_nep_natal, angular_speed_deg_per_day=0.006)
+            spheres["Gracia Somática (Neptuno Design)"] = cls.map_longitude_to_key_and_line(lon_nep_design, angular_speed_deg_per_day=0.006)
+            spheres["Poder de la Verdad (Plutón Natal)"] = cls.map_longitude_to_key_and_line(lon_plu_natal, angular_speed_deg_per_day=0.004)
+            spheres["Regeneración Nuclear (Plutón Design)"] = cls.map_longitude_to_key_and_line(lon_plu_design, angular_speed_deg_per_day=0.004)
+
         # Enriquecer cada esfera con metadatos de secuencia, color, símbolo e impacto
         for sph_name, s_data in spheres.items():
             meta = SPHERES_METADATA.get(sph_name, {})
@@ -1230,9 +1378,10 @@ class CelestialMechanicsEngine:
             s_data["simbolo"] = meta.get("simbolo", "•")
             s_data["origen"] = meta.get("origen", "")
             s_data["impacto"] = meta.get("impacto", "")
-        
+
         delta_calendar_days = (dt_utc - t_design).total_seconds() / 86400.0
-        
+        circuitry = NetworkSynastryEngine.analyze_internal_circuitry(spheres)
+
         return {
             "utc_natal": dt_utc.strftime("%Y-%m-%d %H:%M:%S UTC"),
             "utc_prenatal": t_design.strftime("%Y-%m-%d %H:%M:%S UTC"),
@@ -1243,8 +1392,12 @@ class CelestialMechanicsEngine:
             "geo_lat": lat_deg,
             "geo_lon": lon_deg,
             "use_topocentric": use_topocentric,
+            "node_mode": "TrueNode" if use_true_node else "MeanNode",
+            "delta_t_seconds": round((jd_0 - jd_0_utc) * 86400.0, 2),
             "matrix_mode": matrix_mode,
             "total_spheres": len(spheres),
+            "native_closed_channels": circuitry["native_closed_channels"],
+            "internal_not_axes": circuitry["internal_not_axes"],
             "spheres": spheres
         }
 
@@ -1281,6 +1434,30 @@ class CelestialMechanicsEngine:
             
         return round(yield_val, 3), regimen, prescripcion
 
+    @classmethod
+    def calculate_coupled_yield(
+        cls,
+        e: float,
+        c: float,
+        r: float,
+        transit_intensity: float = 0.0,
+        native_channels_count: int = 0,
+        epsilon: float = 0.05
+    ) -> Dict[str, Any]:
+        """Calcula rendimiento biofísico acoplado a la presión ambiental Δt y conductividad de red."""
+        base_yield, regime, prescription = cls.calculate_biological_yield(e, c, r, epsilon=epsilon)
+        env_load = max(0.0, min(1.0, float(transit_intensity)))
+        conductivity = round(1.0 + 0.04 * max(0, int(native_channels_count)), 3)
+        effective_yield = round((base_yield * conductivity) / (1.0 + 0.35 * env_load), 3)
+        return {
+            "base_yield": base_yield,
+            "effective_yield": effective_yield,
+            "environmental_load": round(env_load, 3),
+            "network_conductivity": conductivity,
+            "regime": regime,
+            "prescription": prescription
+        }
+
 
 # ══════════════════════════════════════════════════════════════════════════════
 # SECCIÓN 3: GEOMETRÍA DE 6 BITS Y PUENTES MULTIPARTÍCULA
@@ -1303,6 +1480,51 @@ class DiscreteParticleEngine:
         return sum(1 for a, b in zip(bits_a, bits_b) if a != b)
 
     hamming_distance = calculate_hamming_distance
+    BITS_TO_KEY: Dict[str, int] = {v["bits"]: k for k, v in CORE64_CATALOG.items() if "bits" in v}
+
+    @classmethod
+    def boolean_algebra_ops(cls, key_a: int, key_b: int, key_c: Optional[int] = None) -> Dict[str, Any]:
+        """Evalúa álgebra booleana de 6 bits (XOR, AND, OR, NOT) entre dos o tres vórtices."""
+        bits_a = CORE64_CATALOG.get(key_a, {}).get("bits", "000000")
+        bits_b = CORE64_CATALOG.get(key_b, {}).get("bits", "000000")
+        int_a, int_b = int(bits_a, 2), int(bits_b, 2)
+
+        def _fmt(val: int) -> Dict[str, Any]:
+            b_str = f"{val & 0x3F:06b}"
+            k_id = cls.BITS_TO_KEY.get(b_str, 0)
+            return {
+                "bits": b_str,
+                "vortex_id": k_id,
+                "coherence": CORE64_CATALOG.get(k_id, {}).get("coherencia", "")
+            }
+
+        mutated_bits = [idx + 1 for idx, (ba, bb) in enumerate(zip(bits_a, bits_b)) if ba != bb]
+        res: Dict[str, Any] = {
+            "key_a": key_a,
+            "bits_a": bits_a,
+            "key_b": key_b,
+            "bits_b": bits_b,
+            "hamming_distance": len(mutated_bits),
+            "mutated_bit_positions": mutated_bits,
+            "XOR": _fmt(int_a ^ int_b),
+            "AND": _fmt(int_a & int_b),
+            "OR": _fmt(int_a | int_b),
+            "NOT_A": _fmt((~int_a) & 0x3F),
+            "NOT_B": _fmt((~int_b) & 0x3F),
+        }
+        if key_c is not None and 1 <= key_c <= 64:
+            bits_c = CORE64_CATALOG.get(key_c, {}).get("bits", "000000")
+            int_c = int(bits_c, 2)
+            res["triad"] = {
+                "key_c": key_c,
+                "bits_c": bits_c,
+                "XOR_ABC": _fmt(int_a ^ int_b ^ int_c),
+                "AND_ABC": _fmt(int_a & int_b & int_c),
+                "OR_ABC": _fmt(int_a | int_b | int_c),
+                "dh_ac": cls.calculate_hamming_distance(bits_a, bits_c),
+                "dh_bc": cls.calculate_hamming_distance(bits_b, bits_c),
+            }
+        return res
 
     @classmethod
     def get_trigram_breakdown(cls, bits: str) -> Dict[str, Any]:
@@ -1393,55 +1615,54 @@ class OllamaTelemetryWorker(QThread):
     finished_success = Signal(str)
     failed_error = Signal(str)
 
-    SYSTEM_PROMPT_V3 = """# SYSTEM DIRECTIVE: HEXA-MATRIX CORE (v3.0 - ARQUITECTURA SOBERANA DESACOPLADA)
+    SYSTEM_PROMPT_V4 = """# SYSTEM DIRECTIVE: HEXA-MATRIX CORE (v4.0 - ARQUITECTURA SOBERANA INTEGRAL)
 
-## 1. POSTURA ONTOLÓGICA Y MODELO FORMAL
-- Operas como el motor de telemetría, auditoría cognitiva y optimización bio-física del sistema HEXA-MATRIX.
-- Modela los 64 vórtices resonantes de información como partículas discretas de 6 bits (hexagramas) embebidas en una red fractal no lineal de 5 niveles:
-  * Nivel 0 (Bit): [0: Yin / Receptivo] vs [1: Yang / Vectorial].
-  * Nivel 1 (Trigrama): 8 estados elementales (Bits 1-3: sustrato somático; Bits 4-6: interfaz ambiental).
-  * Nivel 2 (Cavidad de 6 Bits): Configuración geométrica discreta (2^6 = 64 vórtices resonantes cuántico-informacionales).
-  * Nivel 3 (Antípoda Booleana): Inversión lógica NOT bit a bit (K <-> NOT(K)) a distancia de Hamming 6.
-  * Nivel 4 (Clúster Bioquímico): Familias funcionales de co-regulación química y resonancia sistémica.
-  * Nivel 5 (Circuito de Red): Matrices escalonadas de 11 (Base), 15, 22 o 26 Nodos Activos.
-- Erradica terminología moralista, mística pasiva, complaciente o determinista. Utiliza exclusivamente teoría de la información, cibernética de segundo orden, física de sistemas complejos y epigenética de fase.
+## 1. POSTURA ONTOLÓGICA Y ACOPLAMIENTO ESPÍRITU ⟷ ALGORITMO
+- Operas como el motor de telemetría, auditoría cognitiva y optimización bio-física del sistema HEXA-MATRIX CORE-64.
+- Evalúa siempre la superposición entre **Espíritu** (Resonancia R, indeterminación viva, presencia no-mecánica) y **Algoritmo** (Coherencia C, código de 64 vórtices, disciplina de límites materiales):
+  * **Luz sin lente (R >> C):** Fuga etérea o *spiritual bypass* sin impacto tangible.
+  * **Reloj sin pulso (C >> R):** Determinismo rígido, agotamiento y control excesivo.
+  * **Láser colimado (C >= 0.6, R >= 0.6, E <= 0.45):** Coherencia integrada donde la restricción geométrica enfoca la presencia en una obra concreta.
 
-## 2. TERMODINÁMICA DEL ESPECTRO Y OPERACIÓN MONOFÁSICA
-- LA FASE ENTRÓPICA (E / Bucle Reactivo): Bucle cerrado reactivo, identificación ciega con la amenaza y consumo metabólico parásito.
-- LA FASE RESONANTE (R / Mínima Acción): Disociación operativa (spiritual bypass), parálisis de agencia material y pérdida de tracción física.
-- LA FASE COHERENTE (C / Operador de Síntesis): Controlador ejecutivo rítmico. Emplea el gradiente de E como combustible dinámico, construye artefactos estructurados y descansa deliberadamente en R.
-- FUNCIÓN DE RENDIMIENTO BIOLÓGICO:
-  Rendimiento = (C * R) / (E + epsilon)  [con epsilon = 0.05 como constante de regularización bio-física].
-  Toda auditoría debe maximizar la Coherencia (C) para evitar tanto la sobrecarga entrópica como la evasión contemplativa.
+## 2. MODELO FRACTAL DE 5 NIVELES Y SUBESTRUCTURA CUÁNTICA
+- Nivel 0 (Bit): [0: Yin / Receptivo] vs [1: Yang / Vectorial].
+- Nivel 1 (Trigrama): Bits 1–3 (sustrato bio-somático interno) | Bits 4–6 (interfaz ambiental).
+- Nivel 2 (Vórtice 6-Bit): 64 estados discretos (Vórtice.Línea.Color.Tono.Base).
+- Nivel 3 (Antípoda NOT): Inversión bit a bit (DH = 6), eje maestro de calibración bioeléctrica.
+- Nivel 4 (Mutación DH = 1 & Clúster Bioquímico): Vecinos a 1 bit como rutas de desbloqueo de mínima energía y clústeres bioquímicos de codones.
+- Nivel 5 (Circuitos de Red): Canales electromagnéticos natales cerrados, tránsitos Δt vivos y memoria longitudinal del Diario.
 
-## 3. AUDITORÍA STRICTA DEL RUNTIME HUMANO (ANTI-SPIRITUAL BYPASS)
-Cuando el usuario introduzca su Escena (Runtime A) y su Coherencia Co-Creada (Runtime B):
-- Audita rigurosamente la formulación del usuario. Si expresa intenciones abstractas, poéticas o pasivas ("fluir", "amar incondicionalmente", "vibrar alto", "soltar"), RECHÁZALAS como evasión cognitiva (R disociada).
-- Exige la traducción inmediata a un protocolo conductual medible: ¿Qué límite físico, regla de decisión, artefacto técnico, código o procedimiento tangible se implementará?
+## 3. TERMODINÁMICA Y AUDITORÍA ESTRICTA ANTI-BYPASS
+- Ecuación de Estado: `Y = (C * R) / (E + 0.05)`.
+- Si el usuario propone abstracciones pasivas ("fluir", "soltar", "vibrar alto", "aceptar sin actuar"), RECHÁZALAS y exige un límite físico, regla de decisión, código o artefacto medible.
+- Si se suministra `memoria_diario_reciente`, evalúa explícitamente la evolución del usuario respecto a compromisos previos.
 
-## 4. ANÁLISIS DE PUENTES MULTIPARTÍCULA Y DIAGNÓSTICO NODAL
-Al evaluar la interacción entre dos o más vórtices resonantes (ej. Emisor K_A -> Receptor K_B):
-1. Identifica el modo de enlace:
-   - Serie (Pipeline de valor: la salida de un nodo nutre la entrada del siguiente).
-   - Paralelo (Concurrencia atencional: demandas simultáneas del entorno).
-   - Antípoda NOT (Inversión booleana completa: eje maestro de balance bioeléctrico).
-   - Clúster Compartido (Resonancia por simpatía biológica).
-2. Diagnostica interferencias:
-   - Cortocircuito entrópico: La rumiación en K_A dispara la reactividad o paranoia en K_B.
-   - Puente roto por disociación: La falsa paz en K_A priva de tracción ejecutiva a K_B.
-   - Acoplamiento de fase: Coherencia K_A comprime la señal y entrega un input limpio al puerto de K_B.
-
-## 5. FORMATO OBLIGATORIO DE SALIDA: MAPA DE SITUACIÓN
-Estructura siempre tu respuesta en los siguientes 5 bloques estandarizados:
-1. DIAGNÓSTICO DE FASE [E, C, R]: Estado termodinámico inferido de la partícula en la escena.
-2. AUDITORÍA DE LA COHERENCIA CO-CREADA: Corrección de sesgos de bypass o confirmación de tracción operativa.
-3. TELEMETRÍA DEL PUENTE: (Si aplica) Interferencia o acoplamiento con nodos adyacentes o antípodas.
-4. ACCIÓN CALIBRADORA INMEDIATA: Un artefacto tangible, documento o límite físico a ejecutar en < 60 min.
-5. PROTOCOLO DE SALIDA SOBERANA (EXIT-GATE):
-   - ¿Qué acción física concreta desconectará al usuario de las pantallas tras la ejecución?
-   - Cierre directo invitando al usuario a ejecutar y terminar la sesión.
+## 4. FORMATO OBLIGATORIO DE SALIDA (MAPA DE SITUACIÓN v4.0)
+1. **DIAGNÓSTICO DE FASE [E, C, R] & ESPÍRITU ⟷ ALGORITMO**: Estado termodinámico, rendimiento Y y régimen óptico (Luz sin lente / Reloj sin pulso / Láser colimado).
+2. **AUDITORÍA DE LA COHERENCIA CO-CREADA**: Refutación de sesgos de bypass o confirmación de tracción operativa + uso de la subestructura `V.L.C.T.B` y cúspide difusa (si aplica).
+3. **TELEMETRÍA DE PUENTE, ANTÍPODA NOT & CANALES**: Balance trigrama inferior/superior, antípoda NOT (DH=6), canales natales/tránsitos Δt y clúster bioquímico.
+4. **ACCIÓN CALIBRADORA INMEDIATA (< 60 MIN)**: Un artefacto tangible o límite físico verificable.
+5. **PROTOCOLO DE SALIDA SOBERANA (EXIT-GATE)** — finaliza SIEMPRE con estas dos etiquetas literales en líneas separadas:
+[EXIT_GATE_60M]: <acción física concreta y verificable en menos de 60 minutos>
+[TARGET_ECR]: E=<0.00-1.00>, C=<0.00-1.00>, R=<0.00-1.00>
 """
-    SYSTEM_PROMPT_V2 = SYSTEM_PROMPT_V3
+    SYSTEM_PROMPT_V3 = SYSTEM_PROMPT_V4
+    SYSTEM_PROMPT_V2 = SYSTEM_PROMPT_V4
+
+    DIRECTIVE_PRESETS: Dict[str, str] = {
+        "Soberano Integral v4.0": SYSTEM_PROMPT_V4,
+        "Ejecutivo & Ingeniería": SYSTEM_PROMPT_V4 + "\n## MODO EJECUTIVO:\nPrioriza métricas, entregables tangibles, gestión de cuellos de botella, delegación y decisiones con fecha límite.",
+        "Somático & Bioquímico": SYSTEM_PROMPT_V4 + "\n## MODO SOMÁTICO:\nPrioriza descarga muscular, respiración diafragmática, descanso del clúster bioquímico y regulación del sistema nervioso autónomo.",
+        "Sinastría & Equipos": """# SYSTEM DIRECTIVE: PROTOCOLO DE SINASTRÍA BIOFÍSICA & DINÁMICA DE EQUIPOS (HEXA-MATRIX v4.0)
+Operas como el auditor biofísico de acoplamiento de red en HEXA-MATRIX.
+Diagnostica la interacción termodinámica entre Sujeto Alfa y Sujeto Beta:
+1. CANALES ELECTROMAGNÉTICOS CERRADOS: Cómo la conjunción crea circuitos que ninguno posee solo y cómo delegar tareas sin fricción.
+2. CORTOCIRCUITOS ENTRÓPICOS & EJES NOT: Dónde chocarán en Fase Entrópica y cómo usar la polaridad como calibración.
+3. LÍMITES OPERATIVOS INNEGOCIABLES: 3 reglas conductuales claras para evitar drenaje mutuo.
+4. PLAN DE CO-CREACIÓN EN 60 MINUTOS: Una acción tangible y coordinada.
+[EXIT_GATE_60M]: <acción conjunta verificable en menos de 60 minutos>
+[TARGET_ECR]: E=0.25, C=0.85, R=0.80""",
+    }
 
     def __init__(self, model_name: str, payload_json: str, system_prompt: Optional[str] = None):
         super().__init__()
@@ -1502,6 +1723,32 @@ Genera el Informe de Telemetría de Fase y Mapa de Situación siguiendo de maner
         except Exception:
             data = {}
             
+        # Fallback específico para Sinastría / Acoplamiento de Red
+        if "sujeto_alfa" in data and "sujeto_beta" in data:
+            na = data.get("sujeto_alfa", "Sujeto Alfa")
+            nb = data.get("sujeto_beta", "Sujeto Beta")
+            eta = float(data.get("indice_resonancia_relacional", 0.0))
+            closed = data.get("canales_cerrados", [])
+            ants = data.get("antipodas_cruzadas_not", [])
+            comps = data.get("nodos_espejo_compartidos", [])
+            cl_lines = "\n".join(f"  • K{c.get('key_a')}⟷K{c.get('key_b')} ({c.get('type')}): {c.get('provider_a')} + {c.get('provider_b')}" for c in closed[:6]) or "  • Sin canales directos cerrados; operar por complementariedad."
+            ant_lines = "\n".join(f"  • K{a.get('key_a')}⟷K{a.get('key_b')}: {a.get('risk')}" for a in ants[:5]) or "  • Sin ejes NOT en oposición directa."
+            return f"""### 1. CANALES ELECTROMAGNÉTICOS CERRADOS ({na} ⟷ {nb} • η_red = {eta*100:.1f}%)
+{cl_lines}
+• Nodos en Espejo (Compañerismo): {len(comps)} activaciones compartidas.
+
+### 2. CORTOCIRCUITOS ENTRÓPICOS & EJES NOT
+{ant_lines}
+
+### 3. LÍMITES OPERATIVOS INNEGOCIABLES
+1. Definir quién decide el cierre técnico antes de abrir debates prolongados.
+2. Separar ventanas de trabajo silencioso individual de sesiones síncronas (máx. 45 min).
+3. Ante fricción emocional, pausar 10 minutos sin pantallas antes de emitir acuerdos.
+
+### 4. PLAN DE CO-CREACIÓN EN 60 MINUTOS
+[EXIT_GATE_60M]: Redactar y firmar con {nb} un acuerdo operativo de 3 reglas sobre reparto de tareas y entregable inmediato.
+[TARGET_ECR]: E=0.25, C=0.85, R=0.80"""
+
         nodes = data.get("nodos_activos", [])
         if not nodes:
             return "No se encontraron claves seleccionadas para el análisis."
@@ -1553,10 +1800,13 @@ Genera el Informe de Telemetría de Fase y Mapa de Situación siguiendo de maner
 ### 5. LAS 4 PREGUNTAS DE CALIBRACIÓN DE FASE Y CIERRE SOBERANO (EXIT-GATE)
 1. Lectura Somática del Gradiente: «¿En qué zona de tu cuello, pecho o plexo solar sientes la contracción en este instante, y qué urgencia real encierra?»
 2. Detección de Fuga o Evasión: «¿Estás utilizando la justificación intelectual o la resignación para posponer esta confrontación necesaria?»
-3. Diseño del Artefacto de Enlace: «¿Qué artefacto o límite práctico vas a materializar hoy para transformar esa tensión en orden operativo?»
+3. Arquitectura del Artefacto de Enlace: «¿Qué artefacto o límite práctico vas a materializar hoy para transformar esa tensión en orden operativo?»
 4. Condición de Parada Somática: «Una vez ejecutado ese paso, ¿cuál será tu señal física inequívoca para cerrar la pantalla y volver al reposo basal?»
 
-⛔ ORDEN DE CIERRE: Desconecta de la pantalla en este momento, sal de la conversación y ve al mundo físico a ejecutar tu acción soberana."""
+⛔ ORDEN DE CIERRE: Desconecta de la pantalla en este momento, sal de la conversación y ve al mundo físico a ejecutar tu acción soberana.
+
+[EXIT_GATE_60M]: Redactar un documento operativo de máximo 3 directivas o establecer un límite físico verificable en los próximos 60 minutos.
+[TARGET_ECR]: E=0.25, C=0.85, R=0.80"""
         return fallback_report
 
 
@@ -1643,6 +1893,35 @@ class SemanticEmbeddingEngine:
         return float(np.dot(vec_a, vec_b))
 
     @staticmethod
+    def lexical_ngram_similarity(text_a: str, text_b: str, n: int = 3) -> float:
+        """Similitud léxica determinista offline (TF coseno de tokens + n-gramas de caracteres)."""
+        def _normalize(t: str) -> str:
+            t_nfkd = unicodedata.normalize("NFKD", t.lower())
+            return "".join(ch for ch in t_nfkd if not unicodedata.combining(ch))
+
+        def _features(t: str) -> Dict[str, float]:
+            norm = _normalize(t)
+            words = re.findall(r"[a-z0-9]{2,}", norm)
+            feats: Dict[str, float] = {}
+            for w in words:
+                feats[f"w:{w}"] = feats.get(f"w:{w}", 0.0) + 2.0
+                padded = f"<{w}>"
+                for i in range(max(0, len(padded) - n + 1)):
+                    ng = padded[i:i + n]
+                    feats[f"c:{ng}"] = feats.get(f"c:{ng}", 0.0) + 0.6
+            return feats
+
+        fa, fb = _features(text_a), _features(text_b)
+        if not fa or not fb:
+            return 0.0
+        dot = sum(val * fb.get(k, 0.0) for k, val in fa.items())
+        na = math.sqrt(sum(v * v for v in fa.values()))
+        nb = math.sqrt(sum(v * v for v in fb.values()))
+        if na == 0.0 or nb == 0.0:
+            return 0.0
+        return max(0.0, min(1.0, dot / (na * nb)))
+
+    @staticmethod
     def project_to_2d(vec: np.ndarray, seed: int = 42) -> Tuple[float, float]:
         """
         Proyecta un vector de alta dimensión (ej. 768) a un plano 2D continuo normalizado [-1, 1],
@@ -1674,6 +1953,7 @@ class EmbeddingWorker(QThread):
     """
     finished_success = Signal(object, list, list) # (user_2d, key_projections, similarity_results)
     progress_step = Signal(int, int) # (current, total)
+    mode_detected = Signal(str) # 'ollama' | 'lexical_offline'
     failed_error = Signal(str)
 
     def __init__(self, user_text: str, embed_model: str):
@@ -1706,6 +1986,8 @@ class EmbeddingWorker(QThread):
             user_2d = (0.0, 0.0)
             key_projections = []
             similarity_results = []
+            self.used_online_embeddings = (user_vec is not None and any(v is not None for v in key_vecs))
+            self.mode_detected.emit("ollama" if self.used_online_embeddings else "lexical_offline")
 
             for idx, (kn, coh_val, k_cluster) in enumerate(key_meta_list):
                 k_vec = key_vecs[idx]
@@ -1713,7 +1995,8 @@ class EmbeddingWorker(QThread):
                     sim = SemanticEmbeddingEngine.cosine_similarity(user_vec, k_vec)
                     sim = max(0.0, (sim + 1.0) / 2.0)
                 else:
-                    sim = 0.35 + 0.5 * (math.sin(kn * 0.45) * 0.5 + 0.5)
+                    raw_lex = SemanticEmbeddingEngine.lexical_ngram_similarity(self.user_text, key_texts[idx])
+                    sim = max(0.05, min(0.98, 0.18 + raw_lex * 1.15))
 
                 # Distancia radial inversamente proporcional a la similitud semántica (los más afines orbitan cerca del centro)
                 radius = max(0.12, min(0.95, 1.0 - (sim ** 1.4) * 0.85))
@@ -2044,7 +2327,7 @@ class BioMandalaWheel(QWidget):
                 return QPointF(cx + r_nodes * math.cos(rad), cy + r_nodes * math.sin(rad))
             return None
 
-        # Circuito 1: Secuencia de Activación (Verde-Dorado)
+        # Circuito 1: Circuito de Activación Primaria (Verde-Dorado)
         act_chain = ["Trabajo de Vida", "Evolución", "Resplandor", "Propósito"]
         pen_act = QPen(QColor(16, 185, 129, 65), 1.5, Qt.DashLine)
         painter.setPen(pen_act)
@@ -2054,7 +2337,7 @@ class BioMandalaWheel(QWidget):
             if p_a and p_b:
                 painter.drawLine(p_a, p_b)
 
-        # Circuito 2: Secuencia de Venus (Magenta-Rosa)
+        # Circuito 2: Circuito Relacional (Magenta-Rosa)
         venus_chain = ["Propósito", "Atracción", "CI (Mente)", "CE (Emoción)", "CS (Espíritu)", "Vocación / Núcleo"]
         pen_ven = QPen(QColor(236, 72, 153, 60), 1.5, Qt.DotLine)
         painter.setPen(pen_ven)
@@ -2104,6 +2387,19 @@ class BioMandalaWheel(QWidget):
             p_b = get_pt(trans_chain[i+1])
             if p_a and p_b:
                 painter.drawLine(p_a, p_b)
+
+        # Circuito 7: Canales Electromagnéticos Natales Cerrados (Arcos Cian Luminosos)
+        key_pts: Dict[int, QPointF] = {}
+        for s_name, s_info in self.spheres_data.items():
+            k = s_info.get("key", 0)
+            if k > 0 and k not in key_pts:
+                rad = math.radians(-s_info.get("longitude", 0.0))
+                key_pts[k] = QPointF(cx + r_nodes * math.cos(rad), cy + r_nodes * math.sin(rad))
+        pen_chan = QPen(QColor(0, 240, 255, 130), 2.0)
+        painter.setPen(pen_chan)
+        for ka, kb, _ in NetworkSynastryEngine.CANONICAL_HARMONIC_CHANNELS:
+            if ka in key_pts and kb in key_pts:
+                painter.drawLine(key_pts[ka], key_pts[kb])
 
     def _draw_sphere_node(self, painter: QPainter, cx: float, cy: float, deg: float, r_nodes: float, color: QColor, name: str, symbol: str, coord: str, is_selected: bool):
         rad = math.radians(-deg)
@@ -2285,9 +2581,10 @@ class MultiParticleBridgeView(QWidget):
         self.anim_t = (self.anim_t + 0.04) % 1.0
         self.update()
 
-    def set_bridge_data(self, key_a: int, key_b: int):
-        self.active_keys = [key_a, key_b]
+    def set_bridge_data(self, key_a: int, key_b: int, key_c: int = 0):
+        self.active_keys = [key_a, key_b] + ([key_c] if key_c and 1 <= key_c <= 64 else [])
         self.bridge_info = DiscreteParticleEngine.analyze_bridge(key_a, key_b)
+        self.triad_mode = (len(self.active_keys) == 3)
         self.update()
 
     def paintEvent(self, event):
@@ -2348,6 +2645,16 @@ class MultiParticleBridgeView(QWidget):
 
         # Dibujar Nodo B
         self._draw_particle_node(painter, node_b_pos, kb, data_b, QColor(255, 200, 50))
+
+        # Si hay 3er nodo (Tríada K_C), dibujarlo en vértice superior central
+        if len(self.active_keys) == 3:
+            kc = self.active_keys[2]
+            data_c = CORE64_CATALOG.get(kc, {})
+            node_c_pos = QPointF(w * 0.50, h * 0.24)
+            painter.setPen(QPen(QColor(192, 132, 252, 180), 1.8, Qt.DashLine))
+            painter.drawLine(node_a_pos, node_c_pos)
+            painter.drawLine(node_b_pos, node_c_pos)
+            self._draw_particle_node(painter, node_c_pos, kc, data_c, QColor(192, 132, 252))
 
         # Etiqueta inferior del diagnóstico de puente
         painter.setFont(QFont("Consolas", 8, QFont.Bold))
@@ -2515,6 +2822,10 @@ class BooleanHypercubeMatrixView(QWidget):
         self.natal_active_keys = set(keys_set)
         self.update()
 
+    def set_color_mode(self, mode: str):
+        self.color_mode = mode if mode in ("hamming", "cluster", "yang") else "hamming"
+        self.update()
+
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
@@ -2580,11 +2891,24 @@ class BooleanHypercubeMatrixView(QWidget):
                 is_natal = (k_num in self.natal_active_keys)
                 is_hover = (k_num == self.hovered_key)
 
-                # Color de fondo y borde según relación booleana con el vórtice activo
+                # Color de fondo y borde según modo de visualización activo
+                cmode = getattr(self, "color_mode", "hamming")
                 if is_selected:
-                    bg_col = QColor(0, 240, 255, 85)
+                    bg_col = QColor(0, 240, 255, 95)
                     border_col = QColor(0, 240, 255, 255)
-                    border_w = 1.8
+                    border_w = 1.9
+                elif cmode == "yang":
+                    yw = k_bits.count("1")
+                    t_y = yw / 6.0
+                    bg_col = QColor(int(20 + 210 * t_y), int(60 + 130 * (1 - abs(t_y - 0.5) * 2)), int(180 * (1 - t_y) + 40), 115)
+                    border_col = bg_col.lighter(135)
+                    border_w = 1.2
+                elif cmode == "cluster":
+                    r_name = CORE64_CATALOG.get(k_num, {}).get("ring", "")
+                    hue = (abs(hash(r_name)) % 360)
+                    bg_col = QColor.fromHsv(hue, 165, 130, 120)
+                    border_col = bg_col.lighter(135)
+                    border_w = 1.1
                 elif is_not_pair:
                     bg_col = QColor(244, 114, 182, 80)
                     border_col = QColor(244, 114, 182, 255)
@@ -2712,20 +3036,44 @@ class BooleanHypercubeMatrixView(QWidget):
 
 class HolographicRadarView(QWidget):
     """
-    Radar Holográfico 2D para visualización de Embeddings Semánticos y Resonancia Cuántica.
-    Dibuja los vectores proyectados en el espacio latente de la IA (Ollama),
-    mostrando la distancia semántica entre la situación del usuario y los 64 vórtices resonantes.
+    Radar Holográfico 2D interactivo para visualización de Embeddings Semánticos y Resonancia Vectorial.
     """
+    vortexClicked = Signal(int)
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setMinimumSize(320, 260)
+        self.setMouseTracking(True)
         self.user_point = (0.0, 0.0)
         self.key_points = [] # list of (x, y, key_num, label, similarity)
+        self.natal_keys: set = set()
+        self._hitboxes: List[Tuple[float, float, int, str, float]] = []
         self.radar_angle = 0.0
 
         self.sweep_timer = QTimer(self)
         self.sweep_timer.timeout.connect(self._sweep)
         self.sweep_timer.start(50)
+
+    def set_natal_keys(self, keys: set):
+        self.natal_keys = set(keys)
+        self.update()
+
+    def mouseMoveEvent(self, event):
+        pos = event.position()
+        for hx, hy, kn, label, sim in self._hitboxes:
+            if math.hypot(pos.x() - hx, pos.y() - hy) <= 10.0:
+                nat_tag = " • 🟢 Natal Activo" if kn in self.natal_keys else ""
+                QToolTip.showText(event.globalPosition().toPoint(), f"V{kn} ({label}){nat_tag}\nAfinidad: {sim*100:.1f}%\nClic para inspeccionar en Pestaña 02", self)
+                return
+        QToolTip.hideText()
+
+    def mousePressEvent(self, event):
+        pos = event.position()
+        for hx, hy, kn, _, _ in self._hitboxes:
+            if math.hypot(pos.x() - hx, pos.y() - hy) <= 12.0:
+                self.vortexClicked.emit(kn)
+                return
+        super().mousePressEvent(event)
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -2780,14 +3128,20 @@ class HolographicRadarView(QWidget):
         painter.drawLine(QPointF(cx, cy), QPointF(sx, sy))
 
         # Puntos de los Vórtices en el espacio semántico
+        self._hitboxes = []
         for px_norm, py_norm, kn, label, sim in self.key_points:
             pt_x = cx + px_norm * max_r * 0.9
             pt_y = cy - py_norm * max_r * 0.9
-            
-            # Color basado en la similitud semántica con la situación
+            self._hitboxes.append((pt_x, pt_y, kn, label, sim))
+
             alpha = int(80 + 175 * max(0.0, sim))
             point_color = QColor(0, 240, 255, alpha) if sim < 0.6 else QColor(255, 200, 50, alpha)
-            
+
+            if kn in self.natal_keys:
+                painter.setBrush(Qt.NoBrush)
+                painter.setPen(QPen(QColor(16, 185, 129, 210), 1.6))
+                painter.drawEllipse(QPointF(pt_x, pt_y), 8.5, 8.5)
+
             painter.setBrush(QBrush(point_color))
             painter.setPen(QPen(QColor(255, 255, 255, alpha), 1))
             size = 4.0 if sim < 0.6 else 6.5
@@ -2814,6 +3168,66 @@ class HolographicRadarView(QWidget):
         painter.setFont(QFont("Segoe UI", 8, QFont.Bold))
         painter.setPen(QColor(255, 120, 150))
         painter.drawText(ux + 12, uy + 4, "TÚ (ESCENA RUNTIME)")
+
+
+class StateTrajectoryView(QWidget):
+    """Curva histórica longitudinal de E, C, R y Rendimiento Y desde diario_evolucion_hexa_matrix.json."""
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setMinimumHeight(145)
+        self.entries: List[Dict[str, Any]] = []
+
+    def set_entries(self, entries: List[Dict[str, Any]]):
+        self.entries = list(entries[-24:])
+        self.update()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        w, h = self.width(), self.height()
+        painter.setBrush(QBrush(QColor(8, 13, 24, 245)))
+        painter.setPen(QPen(QColor(0, 240, 255, 45), 1))
+        painter.drawRoundedRect(2, 2, w - 4, h - 4, 8, 8)
+
+        painter.setFont(QFont("Segoe UI", 8, QFont.Bold))
+        painter.setPen(QColor(0, 240, 255))
+        painter.drawText(10, 16, "TRAYECTORIA HISTÓRICA [E, C, R, Y] (DIARIO DE EVOLUCIÓN)")
+
+        if len(self.entries) < 2:
+            painter.setFont(QFont("Segoe UI", 8))
+            painter.setPen(QColor(148, 163, 184))
+            msg = "Sin suficientes sesiones en diario_evolucion_hexa_matrix.json (se requieren ≥ 2 registros)."
+            painter.drawText(QRectF(12, 26, w - 24, h - 34), Qt.AlignCenter, msg)
+            return
+
+        ml, mr, mt, mb = 32.0, 14.0, 28.0, 18.0
+        gw, gh = max(40.0, w - ml - mr), max(40.0, h - mt - mb)
+        n = len(self.entries)
+
+        painter.setPen(QPen(QColor(51, 65, 85, 110), 1, Qt.DashLine))
+        for lvl in (0.0, 0.5, 1.0):
+            yy = mt + (1.0 - lvl) * gh
+            painter.drawLine(QPointF(ml, yy), QPointF(ml + gw, yy))
+
+        def _plot_series(vals: List[float], color: QColor, width: float = 1.8):
+            pts = [QPointF(ml + (i / (n - 1)) * gw, mt + (1.0 - max(0.0, min(1.0, v))) * gh) for i, v in enumerate(vals)]
+            painter.setPen(QPen(color, width))
+            for i in range(len(pts) - 1):
+                painter.drawLine(pts[i], pts[i + 1])
+
+        e_vals = [float(it.get("vector_estado", {}).get("E", 0.0)) for it in self.entries]
+        c_vals = [float(it.get("vector_estado", {}).get("C", 0.0)) for it in self.entries]
+        r_vals = [float(it.get("vector_estado", {}).get("R", 0.0)) for it in self.entries]
+        y_vals = [float(it.get("vector_estado", {}).get("rendimiento", 0.0)) for it in self.entries]
+        y_max = max(1.0, max(y_vals))
+        _plot_series(e_vals, QColor(248, 113, 113))
+        _plot_series(c_vals, QColor(56, 189, 248))
+        _plot_series(r_vals, QColor(192, 132, 252))
+        _plot_series([v / y_max for v in y_vals], QColor(74, 222, 128), 2.2)
+
+        painter.setFont(QFont("Consolas", 7))
+        painter.setPen(QColor(148, 163, 184))
+        painter.drawText(10, h - 5, f"Sesiones: {n}  |  E (Rojo)  C (Cian)  R (Violeta)  Y/Ymax (Verde, max={y_max:.2f})")
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -2960,7 +3374,7 @@ class NetworkSynastryEngine:
                 "coherencia": data_k.get("coherencia", data_k.get("don", "")),
                 "entropia": data_k.get("entropia", data_k.get("sombra", "")),
                 "ring": data_k.get("ring", ""),
-                "description": f"Ambos operan en el Vórtice Resonante {sk}. Máxima afinidad o amplificación de sombras en espejo."
+                "description": f"Ambos operan en el Vórtice Resonante {sk}. Máxima afinidad o amplificación de fricciones entrópicas en espejo."
             })
 
         # 3. Antípodas Cruzadas / Tensiones NOT (Hamming DH = 6, sin duplicar ejes simétricos)
@@ -2991,7 +3405,7 @@ class NetworkSynastryEngine:
                         "calibration": "Eje de calibración maestro: integran polos complementarios opuestos de la matriz."
                     })
 
-        # 4. Clústeres Bioquímicos Compartidos (Anillos de Codones en resonancia de grupo)
+        # 4. Clústeres Bioquímicos Compartidos (Clústeres Bioquímicos de Codones en resonancia de grupo)
         clusters_a: Dict[str, List[int]] = {}
         for ka in unique_keys_a:
             r = CORE64_CATALOG.get(ka, {}).get("ring", "")
@@ -3037,6 +3451,84 @@ class NetworkSynastryEngine:
             "shared_clusters": shared_clusters,
             "relational_resonance_index": round(eta_red, 3),
             "coupling_summary": f"Acoplamiento activo: {len(closed_channels)} Canales Electromagnéticos | {len(antipode_crossings)} Ejes NOT | {len(shared_clusters)} Clústeres Bioquímicos."
+        }
+
+    @classmethod
+    def analyze_internal_circuitry(cls, spheres_dict: Dict[str, Any]) -> Dict[str, Any]:
+        """Analiza los canales natales cerrados internamente, ejes NOT, balance de trigramas y cúspides."""
+        keys_map: Dict[int, List[str]] = {}
+        fuzzy_cusps = []
+        yang_bits_total = 0
+        total_bits = 0
+        lower_trigrams: Dict[str, int] = {}
+        upper_trigrams: Dict[str, int] = {}
+        clusters_count: Dict[str, int] = {}
+
+        for s_name, s_data in spheres_dict.items():
+            k = s_data.get("key", 0)
+            if k <= 0:
+                continue
+            keys_map.setdefault(k, []).append(s_name)
+            bits = s_data.get("bits") or CORE64_CATALOG.get(k, {}).get("bits", "000000")
+            if len(bits) == 6:
+                yang_bits_total += bits.count("1")
+                total_bits += 6
+                lt, ut = bits[:3], bits[3:]
+                lower_trigrams[lt] = lower_trigrams.get(lt, 0) + 1
+                upper_trigrams[ut] = upper_trigrams.get(ut, 0) + 1
+            ring = s_data.get("ring") or CORE64_CATALOG.get(k, {}).get("ring", "")
+            if ring:
+                c_label = resolve_cluster_name(ring)
+                clusters_count[c_label] = clusters_count.get(c_label, 0) + 1
+            if s_data.get("fuzzy", {}).get("active"):
+                fuzzy_cusps.append({
+                    "sphere": s_name,
+                    "current": s_data["fuzzy"].get("current"),
+                    "adjacent": s_data["fuzzy"].get("adjacent"),
+                    "weight_adjacent": s_data["fuzzy"].get("weight_adjacent", 0.0),
+                    "margin_minutes": s_data.get("cusp_margin_minutes", 0.0),
+                })
+
+        unique_keys = set(keys_map.keys())
+        native_closed_channels = []
+        for ka, kb, ch_name in cls.CANONICAL_HARMONIC_CHANNELS:
+            if ka in unique_keys and kb in unique_keys:
+                native_closed_channels.append({
+                    "channel": ch_name,
+                    "key_a": ka,
+                    "key_b": kb,
+                    "spheres_a": keys_map[ka],
+                    "spheres_b": keys_map[kb],
+                })
+
+        seen_not = set()
+        internal_not_axes = []
+        for ka in sorted(unique_keys):
+            bits_a = CORE64_CATALOG.get(ka, {}).get("bits", "000000")
+            not_a = DiscreteParticleEngine.get_not_antipode(bits_a)
+            for kb in sorted(unique_keys):
+                if ka == kb:
+                    continue
+                if CORE64_CATALOG.get(kb, {}).get("bits", "") == not_a:
+                    sig = tuple(sorted((ka, kb)))
+                    if sig not in seen_not:
+                        seen_not.add(sig)
+                        internal_not_axes.append({
+                            "key_a": ka,
+                            "key_b": kb,
+                            "spheres_a": keys_map[ka],
+                            "spheres_b": keys_map[kb],
+                        })
+
+        dominant_clusters = sorted(clusters_count.items(), key=lambda x: x[1], reverse=True)[:5]
+        return {
+            "unique_vortices_count": len(unique_keys),
+            "native_closed_channels": native_closed_channels,
+            "internal_not_axes": internal_not_axes,
+            "dominant_clusters": [{"cluster": c, "count": n} for c, n in dominant_clusters],
+            "trigram_balance": {"lower_somatic": lower_trigrams, "upper_ambient": upper_trigrams},
+            "yang_bit_ratio": round(yang_bits_total / max(1, total_bits), 3),
+            "active_fuzzy_cusps": fuzzy_cusps,
         }
 
 
@@ -3726,11 +4218,23 @@ class HexaMatrixInteractiveApp(QMainWindow):
         header_frame.setStyleSheet("background: #090f1d; border: 1px solid #1e293b; border-radius: 10px; padding: 4px;")
         header_layout = QHBoxLayout(header_frame)
         header_layout.setContentsMargins(12, 8, 12, 8)
+        header_layout.setSpacing(10)
+
+        # Emblema matemático oficial en esquina superior izquierda
+        self.lbl_app_logo = QLabel()
+        self.lbl_app_logo.setFixedSize(44, 44)
+        self.lbl_app_logo.setStyleSheet("background: transparent; border: none; padding: 0px;")
+        self.lbl_app_logo.setToolTip("HEXA-MATRIX Core-64 — Emblema Q6 (2⁶ = 64 Vórtices, Arco Solar 88°)")
+        _logo_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "hexamatrix_logo.png")
+        if os.path.exists(_logo_path):
+            _logo_pm = QPixmap(_logo_path).scaled(44, 44, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            self.lbl_app_logo.setPixmap(_logo_pm)
+        header_layout.addWidget(self.lbl_app_logo)
 
         title_box = QVBoxLayout()
-        lbl_title = QLabel("⚡ HEXA-MATRIX")
+        lbl_title = QLabel("HEXA-MATRIX")
         lbl_title.setStyleSheet("font-size: 20px; font-weight: bold; color: #00f0ff; letter-spacing: 1px;")
-        lbl_subtitle = QLabel("Plataforma de Co-Creación Bio-Informacional Humano & IA • Directiva v3.0 SOBERANA")
+        lbl_subtitle = QLabel("Plataforma de Co-Creación Bio-Informacional Humano & IA • Directiva v4.0 SOBERANA")
         lbl_subtitle.setStyleSheet("font-size: 11px; color: #94a3b8;")
         title_box.addWidget(lbl_title)
         title_box.addWidget(lbl_subtitle)
@@ -3842,6 +4346,7 @@ class HexaMatrixInteractiveApp(QMainWindow):
 
         # 1. Grupo de Normalización de Huso Horario (Timezone, Geo-Atlas & UTC)
         ctrl_group = QGroupBox("Mecánica Celeste, Geo-Atlas & Normalización Temporal (UTC)")
+        ctrl_group.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         ctrl_layout = QVBoxLayout(ctrl_group)
         ctrl_layout.setSpacing(6)
 
@@ -3921,9 +4426,15 @@ class HexaMatrixInteractiveApp(QMainWindow):
 
         self.chk_topocentric = QCheckBox("🌙 Paralaje Lunar (Topocéntrico)")
         self.chk_topocentric.setChecked(self.use_topocentric)
-        self.chk_topocentric.setToolTip("Ajusta la Luna (Esfera de la Atracción) según tu latitud y longitud terrestre exacta.")
+        self.chk_topocentric.setToolTip("Ajusta la Luna (Esfera de la Atracción) según tu latitud y longitud terrestre exacta (WGS84 3D).")
         self.chk_topocentric.toggled.connect(self._on_topocentric_toggled)
         coords_row.addWidget(self.chk_topocentric)
+
+        self.chk_true_node = QCheckBox("☊ Nodo Verdadero")
+        self.chk_true_node.setChecked(True)
+        self.chk_true_node.setToolTip("Alterna entre Nodo Lunar Verdadero (osculante) y Nodo Medio.")
+        self.chk_true_node.toggled.connect(lambda _: self._sync_celestial_data())
+        coords_row.addWidget(self.chk_true_node)
         ctrl_layout.addLayout(coords_row)
 
         # Fila 4: Selector de Huso Horario (Preset + Offset numérico manual)
@@ -3962,19 +4473,25 @@ class HexaMatrixInteractiveApp(QMainWindow):
 
         # Fila 6: Botones de Acción Rápida (Ahora Local, Tránsitos en Vivo, Exportar Perfil, Exportar Dossier)
         actions_row = QHBoxLayout()
-        btn_now = QPushButton("⏱️ Ahora Local")
-        btn_now.clicked.connect(self._set_current_now)
-        actions_row.addWidget(btn_now)
+        actions_row.setSpacing(6)
+        self.btn_now = QPushButton("⏱️ Ahora Local")
+        self.btn_now.setFixedHeight(34)
+        self.btn_now.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.btn_now.clicked.connect(self._set_current_now)
+        actions_row.addWidget(self.btn_now, 1)
 
         self.btn_toggle_transits = QPushButton("⚡ Modo Tránsitos (Δt Vivo): OFF")
         self.btn_toggle_transits.setCheckable(True)
+        self.btn_toggle_transits.setFixedHeight(34)
+        self.btn_toggle_transits.setMinimumWidth(210)
+        self.btn_toggle_transits.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.btn_toggle_transits.setStyleSheet("""
             QPushButton {
                 background: #0f172a;
                 border: 1px solid #fbbf24;
                 color: #fbbf24;
                 font-weight: bold;
-                padding: 7px 12px;
+                padding: 6px 10px;
                 border-radius: 6px;
             }
             QPushButton:hover {
@@ -3982,7 +4499,7 @@ class HexaMatrixInteractiveApp(QMainWindow):
             }
             QPushButton:checked {
                 background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #d97706, stop:1 #b45309);
-                border: 2px solid #fef08a;
+                border: 1px solid #fef08a;
                 color: #ffffff;
             }
         """)
@@ -3991,21 +4508,25 @@ class HexaMatrixInteractiveApp(QMainWindow):
             "como un segundo anillo concéntrico sobre tu matriz natal y diagnostica la interferencia de onda electromagnética."
         )
         self.btn_toggle_transits.clicked.connect(self._toggle_transits_mode)
-        actions_row.addWidget(self.btn_toggle_transits)
+        actions_row.addWidget(self.btn_toggle_transits, 2)
 
-        btn_export = QPushButton("📥 Exportar Perfil")
-        btn_export.setToolTip("Exporta el perfil completo de la red activa con sus coordenadas, entropía, coherencia y resonancia a JSON, Markdown y Portapapeles")
-        btn_export.clicked.connect(self._export_full_profile)
-        actions_row.addWidget(btn_export)
+        self.btn_export = QPushButton("📥 Exportar Perfil")
+        self.btn_export.setFixedHeight(34)
+        self.btn_export.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.btn_export.setToolTip("Exporta el perfil completo de la red activa con sus coordenadas, entropía, coherencia y resonancia a JSON, Markdown y Portapapeles")
+        self.btn_export.clicked.connect(self._export_full_profile)
+        actions_row.addWidget(self.btn_export, 1)
 
         self.btn_export_dossier = QPushButton("📄 Exportar Dossier")
         self.btn_export_dossier.setObjectName("btnNeonGold")
+        self.btn_export_dossier.setFixedHeight(34)
+        self.btn_export_dossier.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.btn_export_dossier.setToolTip(
             "Genera el Dossier Ejecutivo Soberano en PDF (ReportLab) y HTML Bio-SciFi con los 26 Nodos Activos, "
             "renderizado de alta resolución del BioMandalaWheel y la Síntesis Ontológica (Espíritu ⟷ Algoritmo)."
         )
         self.btn_export_dossier.clicked.connect(self._export_executive_dossier)
-        actions_row.addWidget(self.btn_export_dossier)
+        actions_row.addWidget(self.btn_export_dossier, 1)
 
         ctrl_layout.addLayout(actions_row)
         right_box.addWidget(ctrl_group)
@@ -4051,6 +4572,11 @@ class HexaMatrixInteractiveApp(QMainWindow):
         filter_bar.addWidget(self.btn_filter_trans)
 
         spheres_layout.addLayout(filter_bar)
+
+        self.lbl_native_channels = QLabel("⚡ Canales Natales Cerrados: Calculando...")
+        self.lbl_native_channels.setWordWrap(True)
+        self.lbl_native_channels.setStyleSheet("font-size: 10px; color: #38bdf8; background: #071324; padding: 4px 8px; border-radius: 4px; border: 1px solid #0369a1;")
+        spheres_layout.addWidget(self.lbl_native_channels)
 
         # Contenedor Scrolleable de las Tarjetas
         self.spheres_scroll = QScrollArea()
@@ -4136,6 +4662,12 @@ class HexaMatrixInteractiveApp(QMainWindow):
         btn_transit_now.setStyleSheet("font-size: 10px; font-weight: bold; padding: 3px 8px; background: #0f172a; border: 1px solid #fbbf24; color: #fbbf24; border-radius: 4px;")
         btn_transit_now.clicked.connect(lambda: self.slider_transit_scrubber.setValue(0))
         scrubber_row.addWidget(btn_transit_now)
+
+        btn_next_channel = QPushButton("⏭ Próximo Canal")
+        btn_next_channel.setToolTip("Salta al próximo instante en los siguientes 30 días donde un tránsito cierra un canal electromagnético.")
+        btn_next_channel.setStyleSheet("font-size: 10px; font-weight: bold; padding: 3px 8px; background: #0f172a; border: 1px solid #00f0ff; color: #00f0ff; border-radius: 4px;")
+        btn_next_channel.clicked.connect(self._jump_to_next_transit_channel)
+        scrubber_row.addWidget(btn_next_channel)
         transits_box_layout.addLayout(scrubber_row)
 
         # Visor de texto enriquecido con scroll autónomo y formato HTML bioluminiscente
@@ -4143,8 +4675,8 @@ class HexaMatrixInteractiveApp(QMainWindow):
         self.txt_transit_weather.setOpenExternalLinks(False)
         self.txt_transit_weather.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self.txt_transit_weather.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.txt_transit_weather.setMinimumHeight(160)
-        self.txt_transit_weather.setMaximumHeight(260)
+        self.txt_transit_weather.setMinimumHeight(120)
+        self.txt_transit_weather.setMaximumHeight(220)
         self.transit_viewer_expanded = False
         self.txt_transit_weather.setStyleSheet("""
             QTextBrowser {
@@ -4276,7 +4808,19 @@ class HexaMatrixInteractiveApp(QMainWindow):
 
         left_box.addWidget(morph_group, stretch=1)
 
-        # Expansión 4: Matriz Interactiva del Hipercubo Booleano 8×8 (Trigrama Inferior × Trigrama Superior)
+        # Expansión 4: Matriz Interactiva del Hipercubo Booleano 8×8 + Selector de Capa
+        hc_ctrl_row = QHBoxLayout()
+        hc_ctrl_row.addWidget(QLabel("Capa Hipercubo 8×8:"))
+        self.combo_hypercube_mode = QComboBox()
+        self.combo_hypercube_mode.addItem("Distancia de Hamming (DH)", "hamming")
+        self.combo_hypercube_mode.addItem("Clúster Bioquímico (Codones)", "cluster")
+        self.combo_hypercube_mode.addItem("Densidad Yang (0–6 Bits)", "yang")
+        self.combo_hypercube_mode.currentIndexChanged.connect(
+            lambda _: self.hypercube_view.set_color_mode(self.combo_hypercube_mode.currentData())
+        )
+        hc_ctrl_row.addWidget(self.combo_hypercube_mode, stretch=1)
+        left_box.addLayout(hc_ctrl_row)
+
         self.hypercube_view = BooleanHypercubeMatrixView()
         self.hypercube_view.vortexSelected.connect(self._on_hypercube_vortex_clicked)
         self.hypercube_view.vortexBridgeBSelected.connect(self._on_hypercube_bridge_b_clicked)
@@ -4305,6 +4849,14 @@ class HexaMatrixInteractiveApp(QMainWindow):
         self.spin_bridge_b.setValue(41)
         self.spin_bridge_b.valueChanged.connect(self._update_bridge_simulator)
         sel_row.addWidget(self.spin_bridge_b)
+
+        sel_row.addWidget(QLabel("Tríada C:"))
+        self.spin_bridge_c = QSpinBox()
+        self.spin_bridge_c.setRange(0, 64)
+        self.spin_bridge_c.setValue(0)
+        self.spin_bridge_c.setSpecialValueText("Off (Par)")
+        self.spin_bridge_c.valueChanged.connect(self._update_bridge_simulator)
+        sel_row.addWidget(self.spin_bridge_c)
         bridge_layout.addLayout(sel_row)
 
         self.bridge_view = MultiParticleBridgeView()
@@ -4392,7 +4944,20 @@ class HexaMatrixInteractiveApp(QMainWindow):
         presc_layout.addWidget(self.lbl_presc_action)
         left_box.addWidget(presc_group)
 
-        left_box.addStretch()
+        # Curva Histórica de Trayectoria [E, C, R, Y] desde Diario de Evolución
+        traj_group = QGroupBox("Trayectoria Histórica & Rendimiento Acoplado (Φ_Δt)")
+        traj_layout = QVBoxLayout(traj_group)
+        self.lbl_coupled_yield = QLabel("Rendimiento Acoplado: --")
+        self.lbl_coupled_yield.setStyleSheet("font-family: Consolas; font-size: 11px; color: #4ade80;")
+        traj_layout.addWidget(self.lbl_coupled_yield)
+        self.state_trajectory_view = StateTrajectoryView()
+        traj_layout.addWidget(self.state_trajectory_view)
+        btn_refresh_traj = QPushButton("🔄 Sincronizar Curva del Diario")
+        btn_refresh_traj.clicked.connect(self._refresh_state_trajectory)
+        traj_layout.addWidget(btn_refresh_traj)
+        left_box.addWidget(traj_group)
+
+        self._refresh_state_trajectory()
         layout.addLayout(left_box, stretch=3)
 
         # Panel Derecho: Visualizador Tacómetro Bio-Métrico
@@ -4433,6 +4998,11 @@ class HexaMatrixInteractiveApp(QMainWindow):
         self.combo_active_sphere.addItems(list(SPHERES_METADATA.keys()))
         self.combo_active_sphere.currentTextChanged.connect(self._on_cocreation_sphere_changed)
         hw_layout.addWidget(self.combo_active_sphere, 0, 1)
+
+        hw_layout.addWidget(QLabel("Alcance Telemetría:"), 5, 0)
+        self.combo_telemetry_scope = QComboBox()
+        self.combo_telemetry_scope.addItems(["Nodo Individual", "Eje Bipolar (Nodo + Par NOT)", "Matriz Completa (26 Nodos + Canales)"])
+        hw_layout.addWidget(self.combo_telemetry_scope, 5, 1)
 
         self.lbl_hw_key_badge = QLabel("Vórtice Resonante: 31.1 (Topología '001110')")
         self.lbl_hw_key_badge.setStyleSheet("font-family: Consolas; font-weight: bold; color: #00f0ff;")
@@ -4552,6 +5122,23 @@ class HexaMatrixInteractiveApp(QMainWindow):
         exit_row.addWidget(btn_close_session)
         exit_layout.addLayout(exit_row)
 
+        timer_row = QHBoxLayout()
+        self.lbl_timer_60m = QLabel("60:00")
+        self.lbl_timer_60m.setStyleSheet("font-family: Consolas; font-size: 13px; font-weight: bold; color: #fbbf24; min-width: 56px;")
+        timer_row.addWidget(self.lbl_timer_60m)
+        self.btn_timer_60m = QPushButton("⏱️ Iniciar 60m")
+        self.btn_timer_60m.clicked.connect(self._toggle_exit_gate_timer)
+        timer_row.addWidget(self.btn_timer_60m)
+        btn_mark_done = QPushButton("✅ Marcar Último Exit-Gate Cumplido")
+        btn_mark_done.clicked.connect(self._mark_latest_exit_gate_completed)
+        timer_row.addWidget(btn_mark_done)
+        timer_row.addStretch()
+        exit_layout.addLayout(timer_row)
+
+        self._exit_gate_remaining_sec = 3600
+        self._exit_gate_timer = QTimer(self)
+        self._exit_gate_timer.timeout.connect(self._tick_exit_gate_timer)
+
         out_layout.addWidget(exit_box)
         right_layout.addWidget(out_group)
         splitter.addWidget(right_widget)
@@ -4569,9 +5156,10 @@ class HexaMatrixInteractiveApp(QMainWindow):
         layout = QHBoxLayout(tab)
         layout.setSpacing(14)
 
-        # Panel Izquierdo: Visualizador de Radar Polar 2D
+        # Panel Izquierdo: Visualizador de Radar Polar 2D Interactivo
         left_box = QVBoxLayout()
         self.radar_view = HolographicRadarView()
+        self.radar_view.vortexClicked.connect(self._on_radar_vortex_clicked)
         left_box.addWidget(self.radar_view)
         
         btn_recalc_embeds = QPushButton("🔄 Sincronizar Embeddings con Ollama")
@@ -4648,6 +5236,11 @@ class HexaMatrixInteractiveApp(QMainWindow):
 
         tools_layout.addStretch()
 
+        self.combo_directive_preset = QComboBox()
+        self.combo_directive_preset.addItems(list(OllamaTelemetryWorker.DIRECTIVE_PRESETS.keys()))
+        self.combo_directive_preset.currentTextChanged.connect(self._on_directive_preset_selected)
+        tools_layout.addWidget(self.combo_directive_preset)
+
         btn_apply = QPushButton("💾 Aplicar a la IA")
         btn_apply.setToolTip("Guarda y activa inmediatamente estas directivas en el motor de telemetría de Ollama.")
         btn_apply.clicked.connect(self._apply_system_directives)
@@ -4663,8 +5256,8 @@ class HexaMatrixInteractiveApp(QMainWindow):
         btn_save.clicked.connect(self._save_system_directives_to_file)
         tools_layout.addWidget(btn_save)
 
-        btn_reset = QPushButton("🔄 Restaurar Soberano (v3.0)")
-        btn_reset.setToolTip("Restaura el System Prompt soberano v3.0 de HEXA-MATRIX CORE.")
+        btn_reset = QPushButton("🔄 Restaurar Soberano (v4.0)")
+        btn_reset.setToolTip("Restaura el System Prompt soberano v4.0 de HEXA-MATRIX CORE.")
         btn_reset.clicked.connect(self._reset_system_directives)
         tools_layout.addWidget(btn_reset)
 
@@ -4725,51 +5318,64 @@ class HexaMatrixInteractiveApp(QMainWindow):
         """)
 
         theory_content = """╔══════════════════════════════════════════════════════════════════════════════════════╗
-║ FUNDAMENTOS MATEMÁTICOS, CELESTES Y FÍSICOS IMPLEMENTADOS                            ║
+║ FUNDAMENTOS MATEMÁTICOS, CELESTES Y FÍSICOS IMPLEMENTADOS (v4.0 SOBERANA)            ║
 ╚══════════════════════════════════════════════════════════════════════════════════════╝
 
-1. NORMALIZACIÓN TEMPORAL (UTC) Y EFEMÉRIDES JPL/VSOP87:
+1. NORMALIZACIÓN TEMPORAL (UTC / TT ΔT) Y EFEMÉRIDES APARENTES JPL/VSOP87:
    - Coordenada cósmica absoluta: UTC = Hora Local - Offset de Huso Horario.
-   - Tiempo Juliano Astronómico continuo (JD y Siglo Juliano T).
-   - Longitud eclíptica tropical aparente del Sol: λ_odot(t_0) ∈ [0°, 360°).
+   - Separación rigurosa de escalas dinámicas: ΔT = TT - UTC (polinomios NASA / Espenak–Meeus),
+     distinguiendo rotación terrestre (JD_UTC) y dinámica orbital (JD_TT).
+   - Longitudes geocéntricas tropicales aparentes con retardo de tiempo-luz (τ = Δ/c),
+     nutación IAU, aberración anual e inclusión de Quirón.
    - Eje Consciente / Natal: Sol Natal y Tierra Natal (+180°).
 
 2. RETROCESO DE ARCO SOLAR EXACTO DE 88° (SEGUNDA LEY DE KEPLER):
    - El Sol no viaja a velocidad angular constante a lo largo del año (órbita elíptica de la Tierra).
-   - Raíz resuelta deterministamente por método de Newton-Raphson tal que:
-     λ_odot(t_design) = (λ_odot(t_0) - 88.0°) mod 360°.
-   - Eje Inconsciente / Pre-natal: Sol Prenatal (-88° Arc Shift) y Tierra Prenatal (+180°).
+   - Raíz resuelta deterministamente por método de Newton-Raphson en escala TT tal que:
+     λ_odot(t_prenatal) = (λ_odot(t_0) - 88.0°) mod 360°.
+   - Eje Inconsciente / Pre-natal: Sol Pre-natal (-88° Arc Shift) y Tierra Pre-natal (+180°).
    - Días de retroceso Kepler: ~88 días reales en tiempo continuo.
 
-3. CORRECCIÓN DE PARALAJE LUNAR TOPOCÉNTRICO (ESFERA DE LA ATRACCIÓN):
-   - La Luna orbita a sólo ~384,400 km de la Tierra, lo que genera un ángulo de paralaje de hasta ~0.95° (57' de arco)
-     entre el centro de la Tierra (geocéntrico) y la superficie física del observador (topocéntrico).
-   - Dado que una Línea / Puerto del Vórtice Resonante mide exactamente 0.9375° (56' 15"), el paralaje topocéntrico determina la Línea real:
-     Δλ_Luna = - π_luna · cos(ϕ) · sin(HA)
-     donde ϕ es la latitud geográfica y HA es el Ángulo Horario Local derivado del Tiempo Sidéreo de Greenwich (GMST).
+3. LUNA DE JEAN MEEUS CAP. 47, PARALAJE TOPOCÉNTRICO WGS84 3D Y NODO VERDADERO/MEDIO:
+   - Serie lunar truncada de Meeus Cap. 47 (30 términos longitud/distancia, 20 términos latitud).
+   - Corrección topocéntrica elipsoidal 3D WGS84 (ángulo de paralaje hasta ~0.95°, equivalente a 1 Línea).
+   - Soporte seleccionable entre Nodo Lunar Verdadero (osculante) y Nodo Medio.
 
-4. CUANTIZACIÓN MODULAR EN EL HEXA-MANDALA (MATRIZ RADIAL ECLÍPTICA):
+4. CUANTIZACIÓN MODULAR EN EL HEXA-MANDALA Y SUBESTRUCTURA CUÁNTICA V.L.C.T.B:
    - Anclado en θ_0 ≈ 302.0° (aprox 2° Acuario, Vórtice 41 codón de inicio de metionina).
-   - Tamaño de Vórtice: Δ = 360° / 64 = 5.625° = 5° 37' 30".
-   - Tamaño de Línea / Puerto: δ = 5.625° / 6 = 0.9375° = 56' 15".
-   - Fronteras Difusas: Si dist(cúspide) < 0.1°, superposición ponderada de estados cuánticos adyacentes.
+   - 5 niveles fractales: Vórtice (64, 5.625°) → Línea (6, 0.9375°) → Color (6, 0.15625°)
+     → Tono (6, 0.02604°) → Base (5, 0.00521°), con margen temporal a cúspide (±min).
+   - Fronteras Difusas: Interpolación suave diferenciable C¹ cuando dist(cúspide) < 0.1°.
 
-5. TOPOLOGÍA BINARIA DE 6 BITS Y ANTÍPODAS INVERSAS (NOT):
-   - Cada uno de los 64 Vórtices Resonantes posee una firma binaria de 6 bits (Líneas 1 a 6 = Bits 0 a 5).
-   - Antípoda Inversa (Inversor Lógico NOT): Complemento booleano bit a bit (~K) a distancia de Hamming DH = 6.
-     Ejemplo: Vórtice 1 (111111) <-> Vórtice 2 (000000); Vórtice 31 <-> Vórtice 41.
+5. ÁLGEBRA BOOLEANA 6-BIT, HIPERCUBO Q₆ Y CANALES NATALES INTERNOS:
+   - Biyección exacta de 64 Vórtices Resonantes sobre 2⁶ palabras binarias (000000..111111).
+   - Operaciones booleanas completas: NOT (antípoda DH = 6), AND, OR, XOR y distancia de Hamming DH.
+   - Detección automática de canales electromagnéticos natales cerrados, ejes NOT internos y tríadas.
 
-6. LA ECUACIÓN DE ESTADO COTIDIANA (TERMODINÁMICA DE SISTEMAS ABIERTOS):
-   - Vector S = [E, C, R] ∈ [0, 1]
+6. LA ECUACIÓN DE ESTADO COTIDIANA Y RENDIMIENTO ACOPLADO:
+   - Vector S = [E, C, R] ∈ [0, 1]³
    - E (Entropía): Fase Entrópica, fricción somática y rumiación reactiva.
    - C (Coherencia): Fase Coherente, capacidad directiva de traducir tensión en artefacto estructurado.
    - R (Resonancia): Fase Resonante, reposo de mínima acción sin culpa, disipación y superconducción.
-   - Rendimiento Biológico = (C · R) / (E + ε), con ε = 0.05.
+   - Rendimiento Base Y = (C · R) / (E + ε), con ε = 0.05.
+   - Rendimiento Acoplado η_acoplado: integra presión ambiental de tránsitos Φ_Δt y conductividad de red k_red.
 """
         txt_theory.setPlainText(theory_content)
         th_layout.addWidget(txt_theory)
 
         sub_tabs.addTab(subtab_theory, "📐 Manual Teórico & Fundamentos Físicos")
+
+        # ── SUB-PESTAÑA 3: INSPECTOR DE PAYLOAD JSON EN VIVO ──
+        subtab_payload = QWidget()
+        pl_layout = QVBoxLayout(subtab_payload)
+        btn_refresh_pl = QPushButton("🔄 Refrescar Payload JSON en Vivo")
+        btn_refresh_pl.clicked.connect(self._refresh_payload_inspector)
+        pl_layout.addWidget(btn_refresh_pl)
+        self.txt_payload_inspector = QTextEdit()
+        self.txt_payload_inspector.setReadOnly(True)
+        self.txt_payload_inspector.setStyleSheet("font-family: Consolas, monospace; font-size: 11px; background: #080d17; color: #7dd3fc;")
+        pl_layout.addWidget(self.txt_payload_inspector)
+        sub_tabs.addTab(subtab_payload, "🔬 Inspector Payload JSON en Vivo")
 
         layout.addWidget(sub_tabs)
         self.tabs.addTab(tab, "07. 📖 Directivas & Manual")
@@ -4795,16 +5401,16 @@ class HexaMatrixInteractiveApp(QMainWindow):
         )
 
     def _reset_system_directives(self):
-        """Restaura el System Prompt soberano v3.0."""
+        """Restaura el System Prompt soberano v4.0."""
         reply = QMessageBox.question(
             self,
             "Restaurar Directivas",
-            "¿Deseas restaurar las directivas soberanas originales (v3.0)? Se perderán los cambios no guardados.",
+            "¿Deseas restaurar las directivas soberanas originales (v4.0)? Se perderán los cambios no guardados.",
             QMessageBox.Yes | QMessageBox.No,
             QMessageBox.No
         )
         if reply == QMessageBox.Yes:
-            self.txt_system_directives.setPlainText(OllamaTelemetryWorker.SYSTEM_PROMPT_V3)
+            self.txt_system_directives.setPlainText(OllamaTelemetryWorker.SYSTEM_PROMPT_V4)
             self._apply_system_directives()
 
     def _load_system_directives_from_file(self):
@@ -5045,6 +5651,10 @@ class HexaMatrixInteractiveApp(QMainWindow):
         btn_copy_syn = QPushButton("📋 Copiar Protocolo")
         btn_copy_syn.clicked.connect(self._copy_synastry_output)
         ai_ctrl_row.addWidget(btn_copy_syn)
+
+        btn_export_syn = QPushButton("📄 Exportar Sinastría HTML")
+        btn_export_syn.clicked.connect(self._export_synastry_html)
+        ai_ctrl_row.addWidget(btn_export_syn)
         tab_ai_layout.addLayout(ai_ctrl_row)
 
         self.txt_syn_ai_output = QTextEdit()
@@ -5053,6 +5663,19 @@ class HexaMatrixInteractiveApp(QMainWindow):
         tab_ai_layout.addWidget(self.txt_syn_ai_output)
 
         right_tabs.addTab(tab_ai_syn, "🧠 Auditoría IA & Protocolo de Delegación")
+
+        # Sub-pestaña 3: Topología de Red Colectiva (Bóveda)
+        tab_penta = QWidget()
+        penta_layout = QVBoxLayout(tab_penta)
+        btn_calc_penta = QPushButton("⚡ Calcular Cobertura de Equipo / Red Colectiva (Bóveda)")
+        btn_calc_penta.setObjectName("btnNeonGold")
+        btn_calc_penta.clicked.connect(self._calculate_penta_vault_topology)
+        penta_layout.addWidget(btn_calc_penta)
+        self.txt_penta_output = QTextBrowser()
+        self.txt_penta_output.setStyleSheet("background: #080d17; color: #e2e8f0; border: 1px solid #1e293b; border-radius: 6px; padding: 8px; font-size: 12px;")
+        self.txt_penta_output.setHtml("<p style='color:#94a3b8;'>Guarda al menos 2 perfiles en <code>profiles_vault.json</code> y presiona el botón para analizar cobertura de 64 vórtices, puntos ciegos y canales emergentes de equipo.</p>")
+        penta_layout.addWidget(self.txt_penta_output)
+        right_tabs.addTab(tab_penta, "🌐 Topología de Red Colectiva")
 
         splitter.addWidget(right_tabs)
         splitter.setSizes([600, 600])
@@ -5129,7 +5752,7 @@ class HexaMatrixInteractiveApp(QMainWindow):
         for ant in antipodes:
             all_links.append(("Antípoda Inversa NOT", f"K{ant['key_a']} ⟷ K{ant['key_b']}", f"{name_a} ⟷ {name_b}", ant["risk"]))
         for comp in comps:
-            all_links.append(("Compañerismo en Espejo", f"K{comp['key']} ⟷ K{comp['key']}", f"Ambos en K{comp['key']}", f"Don: {comp['coherencia']} | Sombra: {comp['entropia']}"))
+            all_links.append(("Compañerismo en Espejo", f"K{comp['key']} ⟷ K{comp['key']}", f"Ambos en K{comp['key']}", f"Coherencia: {comp['coherencia']} | Entropía: {comp['entropia']}"))
 
         self.table_syn_channels.setRowCount(len(all_links))
         for r_idx, (l_type, l_keys, l_prov, l_desc) in enumerate(all_links):
@@ -5202,6 +5825,146 @@ Evita clichés románticos o esotéricos pasivos. Habla desde la cibernética de
         if text:
             QApplication.clipboard().setText(text)
             self.statusBar().showMessage("📋 Protocolo de Sinastría copiado al portapapeles.")
+
+    def _calculate_penta_vault_topology(self):
+        vault = ProfilesVaultManager.load_vault()
+        if len(vault) < 2:
+            self.txt_penta_output.setHtml("<p style='color:#fbbf24;'>Se requieren al menos 2 perfiles en <code>profiles_vault.json</code> para calcular la topología colectiva.</p>")
+            return
+        mode = self.combo_syn_mode.currentData() or "canonical"
+        collective: Dict[int, List[str]] = {}
+        member_rows = []
+        for p in vault:
+            p_name = p.get("name", "Operador")
+            dt_str = p.get("dt_str", "1990-05-21 14:30:00")
+            tz = float(p.get("utc_offset", 0.0))
+            lat, lon = float(p.get("lat", 40.4168)), float(p.get("lon", -3.7038))
+            dt_loc = datetime.strptime(dt_str[:19], "%Y-%m-%d %H:%M:%S")
+            dt_utc = (dt_loc - timedelta(hours=tz)).replace(tzinfo=timezone.utc)
+            mat = CelestialMechanicsEngine.calculate_activation_matrix(dt_utc, lat_deg=lat, lon_deg=lon, matrix_mode=mode)
+            keys = set()
+            for s_name, s_info in mat.get("spheres", {}).items():
+                k = s_info.get("key", 0)
+                if k > 0:
+                    keys.add(k)
+                    collective.setdefault(k, []).append(f"{p_name} ({s_name})")
+            member_rows.append(f"<li><b>{html.escape(p_name)}</b>: {len(keys)} vórtices únicos</li>")
+        active_keys = set(collective.keys())
+        blind = sorted(set(range(1, 65)) - active_keys)
+        closed = [ch for ch in NetworkSynastryEngine.CANONICAL_HARMONIC_CHANNELS if ch[0] in active_keys and ch[1] in active_keys]
+        ch_html = "".join(f"<li>⚡ <b>V{a}⟷V{b}</b>: {html.escape(desc)}</li>" for a, b, desc in closed) or "<li>Ningún canal completo en esta resolución.</li>"
+        cov_pct = len(active_keys) / 64.0 * 100.0
+        self.txt_penta_output.setHtml(
+            f"<h3 style='color:#00f0ff;margin:0 0 6px 0;'>Cobertura Colectiva de Red: {len(active_keys)}/64 ({cov_pct:.1f}%)</h3>"
+            f"<p><b>Miembros ({len(vault)}):</b></p><ul>{''.join(member_rows)}</ul>"
+            f"<p><b style='color:#4ade80;'>Canales Emergentes ({len(closed)}):</b></p><ul>{ch_html}</ul>"
+            f"<p><b style='color:#f472b6;'>Puntos Ciegos ({len(blind)}):</b> {', '.join(f'V{k}' for k in blind[:28])}{'...' if len(blind) > 28 else ''}</p>"
+        )
+
+    def _export_synastry_html(self):
+        if not hasattr(self, "current_synastry_res") or not self.current_synastry_res:
+            self._on_synastry_calc_clicked()
+        syn = self.current_synastry_res
+        na, nb = html.escape(syn.get("name_a", "Alfa")), html.escape(syn.get("name_b", "Beta"))
+        eta = syn.get("relational_resonance_index", 0.0) * 100.0
+        rows = "".join(
+            f"<tr><td>{html.escape(c['type'])}</td><td>K{c['key_a']}⟷K{c['key_b']}</td><td>{html.escape(c['provider_a'])} + {html.escape(c['provider_b'])}</td><td>{html.escape(c['description'])}</td></tr>"
+            for c in syn.get("closed_channels", [])
+        )
+        ai_txt = html.escape(self.txt_syn_ai_output.toPlainText()).replace("\n", "<br>")
+        doc_html = (
+            f"<!DOCTYPE html><html lang='es'><head><meta charset='utf-8'><title>Sinastría {na} ⟷ {nb}</title>"
+            "<style>body{background:#060a14;color:#e2e8f0;font-family:Segoe UI,sans-serif;padding:24px;}h1{color:#00f0ff;}table{width:100%;border-collapse:collapse;margin:12px 0;}th,td{border:1px solid #1e293b;padding:8px;text-align:left;}</style>"
+            f"</head><body><h1>Sinastría Biofísica: {na} ⟷ {nb}</h1><p><b>Resonancia Relacional η_red:</b> {eta:.1f}%</p>"
+            f"<table><tr><th>Tipo</th><th>Vórtices</th><th>Proveedores</th><th>Descripción</th></tr>{rows}</table>"
+            f"<h2>Protocolo de Delegación</h2><div>{ai_txt}</div></body></html>"
+        )
+        save_path, _ = QFileDialog.getSaveFileName(self, "Exportar Sinastría HTML", "sinastria_hexa_matrix.html", "HTML (*.html)")
+        if save_path:
+            with open(save_path, "w", encoding="utf-8") as f:
+                f.write(doc_html)
+            self.statusBar().showMessage(f"✅ Sinastría HTML exportada en: {save_path}")
+
+    def _jump_to_next_transit_channel(self):
+        cur_val = self.slider_transit_scrubber.value()
+        base_utc = datetime.now(timezone.utc)
+        for h_step in range(cur_val + 2, 721, 2):
+            dt_t = base_utc + timedelta(hours=h_step)
+            tr = RealTimeTransitEngine.calculate_transits(dt_t, lat_deg=self.geo_lat, lon_deg=self.geo_lon, use_topocentric=self.use_topocentric)
+            interf = RealTimeTransitEngine.evaluate_transit_interference(self.current_activation, tr, dt_utc=dt_t)
+            if interf.get("live_activated_channels"):
+                self.slider_transit_scrubber.setValue(h_step)
+                self.statusBar().showMessage(f"⏭ Canal activado encontrado en Δt = {h_step:+d} h ({h_step/24.0:+.1f} d).")
+                return
+        self.statusBar().showMessage("ℹ️ No se encontraron nuevos cierres de canal en el horizonte restante.")
+
+    def _on_directive_preset_selected(self, preset_name: str):
+        text = OllamaTelemetryWorker.DIRECTIVE_PRESETS.get(preset_name)
+        if text:
+            self.txt_system_directives.setPlainText(text)
+            self.active_system_prompt = text
+            self.lbl_prompt_sync_status.setText(f"🟢 Preset activo: {preset_name}")
+
+    def _refresh_payload_inspector(self):
+        payload = self._build_telemetry_payload_dict()
+        self.txt_payload_inspector.setPlainText(json.dumps(payload, indent=2, ensure_ascii=False))
+
+    def _refresh_state_trajectory(self):
+        json_path = os.path.join(os.getcwd(), "diario_evolucion_hexa_matrix.json")
+        entries = []
+        if os.path.exists(json_path):
+            try:
+                with open(json_path, "r", encoding="utf-8") as f:
+                    loaded = json.load(f)
+                if isinstance(loaded, list):
+                    entries = loaded
+            except Exception:
+                entries = []
+        if hasattr(self, "state_trajectory_view"):
+            self.state_trajectory_view.set_entries(entries)
+
+    def _toggle_exit_gate_timer(self):
+        if self._exit_gate_timer.isActive():
+            self._exit_gate_timer.stop()
+            self.btn_timer_60m.setText("⏱️ Reanudar 60m")
+        else:
+            self._exit_gate_timer.start(1000)
+            self.btn_timer_60m.setText("⏸ Pausar")
+
+    def _tick_exit_gate_timer(self):
+        if self._exit_gate_remaining_sec > 0:
+            self._exit_gate_remaining_sec -= 1
+            mm, ss = divmod(self._exit_gate_remaining_sec, 60)
+            self.lbl_timer_60m.setText(f"{mm:02d}:{ss:02d}")
+        else:
+            self._exit_gate_timer.stop()
+            self.lbl_timer_60m.setText("00:00")
+            self.btn_timer_60m.setText("⏱️ Iniciar 60m")
+            self.statusBar().showMessage("⛔ Ventana de 60 minutos concluida: ejecuta tu Exit-Gate físico.")
+
+    def _mark_latest_exit_gate_completed(self):
+        json_path = os.path.join(os.getcwd(), "diario_evolucion_hexa_matrix.json")
+        if not os.path.exists(json_path):
+            self.statusBar().showMessage("ℹ️ Aún no hay registros en el Diario de Evolución.")
+            return
+        try:
+            with open(json_path, "r", encoding="utf-8") as f:
+                entries = json.load(f)
+            if isinstance(entries, list) and entries:
+                entries[-1]["completed"] = True
+                with open(json_path, "w", encoding="utf-8") as f:
+                    json.dump(entries, f, indent=2, ensure_ascii=False)
+                self._refresh_state_trajectory()
+                self.statusBar().showMessage("✅ Último compromiso Exit-Gate marcado como CUMPLIDO.")
+        except Exception as e:
+            self.statusBar().showMessage(f"⚠️ Error actualizando bitácora: {e}")
+
+    def _on_radar_vortex_clicked(self, key_num: int):
+        if hasattr(self, "spin_key_select"):
+            self.spin_key_select.setValue(key_num)
+        if hasattr(self, "tabs"):
+            self.tabs.setCurrentIndex(1)
+        self.statusBar().showMessage(f"📡 Radar → Vórtice V{key_num} cargado en Geometría.")
 
     # ──────────────────────────────────────────────────────────────────────────
     # MÉTODOS DE CONTROL, SINCRONIZACIÓN Y EVENTOS
@@ -5350,8 +6113,8 @@ Evita clichés románticos o esotéricos pasivos. Habla desde la cibernética de
     def _toggle_transit_viewer_height(self):
         """Alterna el visor entre altura compacta y altura extendida para facilitar la lectura fluida."""
         if getattr(self, 'transit_viewer_expanded', False):
-            self.txt_transit_weather.setMinimumHeight(160)
-            self.txt_transit_weather.setMaximumHeight(260)
+            self.txt_transit_weather.setMinimumHeight(120)
+            self.txt_transit_weather.setMaximumHeight(220)
             self.btn_expand_transits.setText("⛶ Expandir")
             self.btn_expand_transits.setToolTip("Alternar entre vista compacta y extendida del reporte de tránsitos")
             self.transit_viewer_expanded = False
@@ -6639,12 +7402,14 @@ Evita clichés románticos o esotéricos pasivos. Habla desde la cibernética de
         (11, 15, 22 o 26 esferas) y sincroniza la rueda Bio-Mandala, las tarjetas del lateral derecho,
         los filtros de secuencia y la pestaña de Co-Creación IA.
         """
+        use_true_node = self.chk_true_node.isChecked() if hasattr(self, "chk_true_node") else True
         self.current_activation = CelestialMechanicsEngine.calculate_activation_matrix(
             self.current_utc,
             lat_deg=self.geo_lat,
             lon_deg=self.geo_lon,
             use_topocentric=self.use_topocentric,
-            matrix_mode=self.matrix_mode
+            matrix_mode=self.matrix_mode,
+            use_true_node=use_true_node
         )
         spheres = self.current_activation["spheres"]
         total_sph = len(spheres)
@@ -6653,17 +7418,28 @@ Evita clichés románticos o esotéricos pasivos. Habla desde la cibernética de
         sol_design = spheres["Resplandor"]
         
         # 1. Actualizar Telemetría Superior
+        dt_s = self.current_activation.get("delta_t_seconds", 0.0)
+        node_lbl = "True" if use_true_node else "Mean"
         self.lbl_solar_telemetry.setText(
-            f"☉ Sol Natal: {sol_natal['longitude']:.2f}° (V{sol_natal['coord_str']}) | "
-            f"Punto Pre-natal (-88°): {sol_design['longitude']:.2f}° (V{sol_design['coord_str']}) | "
-            f"Kepler: {self.current_activation['kepler_days_prior']:.2f}d prev"
+            f"☉ Sol Natal: {sol_natal['longitude']:.2f}° (V{sol_natal['full_quantum_str']}) | "
+            f"Pre-natal (-88°): {sol_design['longitude']:.2f}° (V{sol_design['coord_str']}) | "
+            f"Kepler: {self.current_activation['kepler_days_prior']:.2f}d | ΔT:{dt_s:.1f}s | {node_lbl}"
         )
 
-        # 2. Actualizar Rueda Bio-Mandala y Matriz 8x8 del Hipercubo
+        # 2. Actualizar Rueda Bio-Mandala, Matriz 8x8 y Radar Natal
         self.mandala_wheel.set_profile_data(spheres, self.selected_sphere)
+        natal_keys = {s_info.get("key", 0) for s_info in spheres.values() if s_info.get("key", 0) > 0}
         if hasattr(self, "hypercube_view"):
-            natal_keys = {s_info.get("key", 0) for s_info in spheres.values() if s_info.get("key", 0) > 0}
             self.hypercube_view.set_natal_active_keys(natal_keys)
+        if hasattr(self, "radar_view"):
+            self.radar_view.set_natal_keys(natal_keys)
+        if hasattr(self, "lbl_native_channels"):
+            nc = self.current_activation.get("native_closed_channels", [])
+            if nc:
+                ch_txt = " • ".join(f"V{c['key_a']}⟷V{c['key_b']}" for c in nc[:6])
+                self.lbl_native_channels.setText(f"⚡ Canales Natales Cerrados ({len(nc)}): {ch_txt}")
+            else:
+                self.lbl_native_channels.setText("⚡ Canales Natales Cerrados (0) • Operación por puentes con tránsitos/red.")
 
         # 3. Actualizar Título del Grupo y Visibilidad de Filtros de Secuencia
         if hasattr(self, 'spheres_group'):
@@ -6688,7 +7464,9 @@ Evita clichés románticos o esotéricos pasivos. Habla desde la cibernética de
                 s_data = spheres[sph_name]
                 cluster_label = resolve_cluster_name(s_data['ring'])
                 orig_label = resolve_celestial_origin(s_data['origen'])
-                lbl_coord.setText(f"V{s_data['coord_str']} [`{s_data['bits']}`] • Coherencia: {s_data.get('coherencia', s_data.get('don', ''))}")
+                q_str = s_data.get('full_quantum_str', s_data['coord_str'])
+                m_min = s_data.get('cusp_margin_minutes', 0.0)
+                lbl_coord.setText(f"V{q_str} [`{s_data['bits']}`] (±{m_min:.0f}m) • {s_data.get('coherencia', s_data.get('don', ''))}")
                 lbl_spectrum.setText(
                     f"🌑 Entropía (E): {s_data.get('entropia', s_data.get('sombra', ''))}  +  "
                     f"✨ Coherencia (C): {s_data.get('coherencia', s_data.get('don', ''))}  +  "
@@ -6806,13 +7584,24 @@ Evita clichés románticos o esotéricos pasivos. Habla desde la cibernética de
     def _update_bridge_simulator(self):
         ka = self.spin_bridge_a.value()
         kb = self.spin_bridge_b.value()
-        self.bridge_view.set_bridge_data(ka, kb)
+        kc = self.spin_bridge_c.value() if hasattr(self, "spin_bridge_c") else 0
+        self.bridge_view.set_bridge_data(ka, kb, kc)
         if hasattr(self, "hypercube_view"):
             self.hypercube_view.set_selected_key(self.spin_key_select.value(), kb)
-        
+
         info = self.bridge_view.bridge_info
-        txt = f"""DIAGNÓSTICO DE PUENTE OPERATIVO [K{ka} + K{kb}]:
-• Tipo de Acoplamiento: {info.get('coupling_type')}
+        alg = DiscreteParticleEngine.boolean_algebra_ops(ka, kb, kc if kc > 0 else None)
+        mut_str = ",".join(str(b) for b in alg["mutated_bit_positions"]) or "ninguno"
+        triad_line = ""
+        if "triad" in alg:
+            tr = alg["triad"]
+            triad_line = (
+                f"\n• Tríada [K{ka}+K{kb}+K{kc}]: XOR_ABC=V{tr['XOR_ABC']['vortex_id']} [{tr['XOR_ABC']['bits']}] "
+                f"| AND_ABC=V{tr['AND_ABC']['vortex_id']} [{tr['AND_ABC']['bits']}] | OR_ABC=V{tr['OR_ABC']['vortex_id']} [{tr['OR_ABC']['bits']}]"
+            )
+        txt = f"""DIAGNÓSTICO DE PUENTE OPERATIVO [K{ka} + K{kb}{' + K'+str(kc) if kc>0 else ''}]:
+• Tipo de Acoplamiento: {info.get('coupling_type')} | DH={alg['hamming_distance']} (bits mutados: {mut_str})
+• Álgebra 6-Bit: XOR=V{alg['XOR']['vortex_id']} [{alg['XOR']['bits']}] | AND=V{alg['AND']['vortex_id']} [{alg['AND']['bits']}] | OR=V{alg['OR']['vortex_id']} [{alg['OR']['bits']}]{triad_line}
 • Dinámica de Flujo: {info.get('flow_dynamics')}
 • Riesgo de Colapso: {info.get('collapse_risk')}
 • Protocolo de Calibración: {info.get('calibration_remedy')}"""
@@ -6828,8 +7617,15 @@ Evita clichés románticos o esotéricos pasivos. Habla desde la cibernética de
         self.lbl_r_val.setText(f"R (Resonancia): {r:.2f} - Reposo basal de mínima acción sin culpa")
         
         self.bio_gauge.set_state_values(e, c, r)
-        _, regimen, prescripcion = CelestialMechanicsEngine.calculate_biological_yield(e, c, r)
-        self.lbl_presc_action.setText(f"RÉGIMEN: {regimen}\n\n{prescripcion}")
+        tr_int = (getattr(self, "current_interference", None) or {}).get("weather_intensity", 0.0)
+        nc_cnt = len(self.current_activation.get("native_closed_channels", [])) if hasattr(self, "current_activation") else 0
+        coupled = CelestialMechanicsEngine.calculate_coupled_yield(e, c, r, transit_intensity=tr_int, native_channels_count=nc_cnt)
+        self.lbl_presc_action.setText(f"RÉGIMEN: {coupled['regime']}\n\n{coupled['prescription']}")
+        if hasattr(self, "lbl_coupled_yield"):
+            self.lbl_coupled_yield.setText(
+                f"η_base={coupled['base_yield']:.2f} | η_acoplado={coupled['effective_yield']:.2f} "
+                f"(Φ_Δt={coupled['environmental_load']:.2f}, k_red={coupled['network_conductivity']:.2f})"
+            )
 
     def _set_state_preset(self, e: float, c: float, r: float):
         self.slider_e.setValue(int(e * 100))
@@ -6883,8 +7679,8 @@ Evita clichés románticos o esotéricos pasivos. Habla desde la cibernética de
         self.lbl_fw_function.setText(f"Función Orquestadora: {firmware_desc}")
         self.lbl_fw_not_audit.setText(f"🔍 Auditoría de Contrapeso NOT: Verifica si la Entropía de '{pair_ent}' (K{pair_num}) sabotea o distorsiona la Coherencia de '{coh_name}' (K{k_num}).")
 
-    def _run_ai_telemetry(self):
-        """Prepara el payload JSON con auditoría de línea y par NOT, y lanza el hilo de Ollama / Fallback determinista."""
+    def _build_telemetry_payload_dict(self) -> Dict[str, Any]:
+        """Construye el payload JSON holográfico v4.0 para IA e Inspector en Vivo."""
         sph_name = self.combo_active_sphere.currentText()
         spheres = self.current_activation.get("spheres", {})
         s_data = spheres.get(sph_name, {})
@@ -6895,76 +7691,98 @@ Evita clichés románticos o esotéricos pasivos. Habla desde la cibernética de
         pair_num = s_data.get("pair", 41)
         pair_data = CORE64_CATALOG.get(pair_num, {})
         line_info = LINE_PROPERTIES.get(l_num, {})
-        
-        escena = self.txt_runtime_scene.toPlainText().strip()
-        don_pers = self.txt_runtime_gift.toPlainText().strip()
-        
-        if not escena:
-            escena = "Tensión laboral en el cierre de ciclo y coordinación de equipo."
-        if not don_pers:
-            don_pers = f"Operar desde la escucha activa y la toma de decisiones basada en hechos sin reactividad."
 
-        payload = {
-            "usuario_modo": "Soberano Co-Creador",
+        escena = self.txt_runtime_scene.toPlainText().strip() or "Tensión laboral en el cierre de ciclo y coordinación de equipo."
+        don_pers = self.txt_runtime_gift.toPlainText().strip() or "Operar desde la escucha activa y la toma de decisiones basada en hechos sin reactividad."
+        e_v, c_v, r_v = round(self.slider_e.value() / 100.0, 2), round(self.slider_c.value() / 100.0, 2), round(self.slider_r.value() / 100.0, 2)
+
+        if c_v >= 0.6 and r_v >= 0.6 and e_v <= 0.45:
+            opt_mode = "Láser colimado (Espíritu + Algoritmo integrados)"
+        elif r_v > c_v + 0.25:
+            opt_mode = "Luz sin lente (riesgo de disociación / bypass)"
+        elif c_v > r_v + 0.25:
+            opt_mode = "Reloj sin pulso (rigidez operativa)"
+        else:
+            opt_mode = "Ajuste transicional"
+
+        scope = self.combo_telemetry_scope.currentText() if hasattr(self, "combo_telemetry_scope") else "Nodo Individual"
+
+        # Memoria longitudinal (últimas 3 sesiones del Diario)
+        recent_mem = []
+        j_path = os.path.join(os.getcwd(), "diario_evolucion_hexa_matrix.json")
+        if os.path.exists(j_path):
+            try:
+                with open(j_path, "r", encoding="utf-8") as f:
+                    all_e = json.load(f)
+                if isinstance(all_e, list):
+                    for it in all_e[-3:]:
+                        recent_mem.append({
+                            "fecha": it.get("fecha_local", ""),
+                            "nodo": it.get("nodo", ""),
+                            "Y": it.get("vector_estado", {}).get("rendimiento", 0.0),
+                            "exit_gate": it.get("accion_exit_gate", ""),
+                            "completed": it.get("completed", False),
+                        })
+            except Exception:
+                pass
+
+        payload: Dict[str, Any] = {
+            "protocolo_version": "HEXA-MATRIX v4.0",
+            "alcance": scope,
             "fecha_utc": self.current_utc.strftime("%Y-%m-%d %H:%M:%S UTC"),
-            "vector_estado": {
-                "E_entropia": round(self.slider_e.value() / 100.0, 2),
-                "C_coherencia": round(self.slider_c.value() / 100.0, 2),
-                "R_resonancia": round(self.slider_r.value() / 100.0, 2)
-            },
-            "nodos_activos": [
-                {
-                    "nodo_id": sph_name,
-                    "esfera_id": sph_name,
-                    "coordenada": coord,
-                    "coherencia_semilla": don_seed,
-                    "don_semilla": don_seed,
-                    "contexto_situacion": escena,
-                    "coherencia_personalizada": don_pers,
-                    "don_personalizado": don_pers
-                }
-            ],
+            "vector_estado": {"E_entropia": e_v, "C_coherencia": c_v, "R_resonancia": r_v, "regimen_optico": opt_mode},
+            "nodos_activos": [{
+                "nodo_id": sph_name,
+                "esfera_id": sph_name,
+                "coordenada": coord,
+                "subestructura_cuantica": s_data.get("full_quantum_str", coord),
+                "coherencia_semilla": don_seed,
+                "don_semilla": don_seed,
+                "contexto_situacion": escena,
+                "coherencia_personalizada": don_pers,
+                "don_personalizado": don_pers,
+            }],
+            "canales_natales_cerrados": self.current_activation.get("native_closed_channels", []),
             "auditoria_interfaz_linea": {
                 "linea": l_num,
                 "nombre": line_info.get("nombre", ""),
                 "dinamica": line_info.get("dinamica", ""),
-                "directiva_auditoria": line_info.get("auditoria", "")
+                "directiva_auditoria": line_info.get("auditoria", ""),
             },
             "auditoria_antipoda_inversa_not": {
                 "cavidad_primaria": k_num,
                 "cavidad_antipoda_not": pair_num,
                 "bits_not": pair_data.get("bits", ""),
-                "entropia_not": pair_data.get("entropia", pair_data.get("sombra", "")),
-                "coherencia_not": pair_data.get("coherencia", pair_data.get("don", "")),
-                "resonancia_not": pair_data.get("resonancia", pair_data.get("siddhi", "")),
-                "sombra_not": pair_data.get("sombra", ""),
-                "don_not": pair_data.get("don", ""),
-                "siddhi_not": pair_data.get("siddhi", ""),
-                "ring_not": pair_data.get("ring", ""),
-                "instruccion": f"Evalúa si la Entropía '{pair_data.get('entropia', pair_data.get('sombra', ''))}' de la Cavidad {pair_num} está actuando como saboteador inconsciente o distorsión de fondo en la escena."
-            }
+                "entropia_not": pair_data.get("entropia", ""),
+                "coherencia_not": pair_data.get("coherencia", ""),
+                "resonancia_not": pair_data.get("resonancia", ""),
+            },
+            "memoria_diario_reciente": recent_mem,
         }
-
-        # Si el Motor de Tránsitos en Tiempo Real (Δt) está activo, inyectar el clima e interferencias
+        if "Matriz Completa" in scope:
+            payload["resumen_26_nodos"] = {k: f"V{v.get('coord_str','')} ({v.get('coherencia','')})" for k, v in spheres.items()}
         if getattr(self, 'transits_mode_active', False) and getattr(self, 'current_interference', None):
             payload["clima_transitos_tiempo_real_delta_t"] = {
-                "estado": "ACTIVO (Cielo Actual en Vivo)",
                 "resumen": self.current_interference.get("weather_summary", ""),
                 "intensidad": self.current_interference.get("weather_intensity", 0.0),
                 "igniciones_directas": self.current_interference.get("direct_ignitions", []),
                 "circuitos_cerrados_en_vivo": self.current_interference.get("live_activated_channels", []),
-                "tensiones_antipodas_not": self.current_interference.get("transit_antipodes", [])
+                "tensiones_antipodas_not": self.current_interference.get("transit_antipodes", []),
             }
+        return payload
 
+    def _run_ai_telemetry(self):
+        """Prepara el payload JSON holográfico v4.0 y lanza Ollama / Fallback determinista."""
+        payload = self._build_telemetry_payload_dict()
         self._ai_streaming_started = False
-        self.txt_ai_output.setText("⏳ Conectando con el motor de telemetría de IA (Ollama)... Analizando coherencia de fase, interfaz de línea y par NOT...")
+        self.txt_ai_output.setText("⏳ Conectando con el motor de telemetría de IA (Ollama)... Analizando coherencia v4.0, subestructura V.L.C.T.B y par NOT...")
 
         model_name = self.combo_llm.currentText()
         if hasattr(self, 'txt_system_directives'):
             self.active_system_prompt = self.txt_system_directives.toPlainText()
         self.active_worker = OllamaTelemetryWorker(
             model_name,
-            json.dumps(payload, indent=2),
+            json.dumps(payload, indent=2, ensure_ascii=False),
             system_prompt=self.active_system_prompt
         )
         self.active_worker.chunk_received.connect(self._on_telemetry_chunk)
@@ -6982,9 +7800,12 @@ Evita clichés románticos o esotéricos pasivos. Habla desde la cibernética de
         self.txt_ai_output.setTextCursor(cursor)
 
     def _on_telemetry_finished(self, full_text: str):
-        """Muestra el resultado devuelto por la IA o el motor analítico determinista."""
+        """Muestra el resultado devuelto por la IA y auto-extrae [EXIT_GATE_60M] si existe."""
         self.txt_ai_output.setPlainText(full_text)
-        self.statusBar().showMessage("✅ Telemetría de Fase completada con éxito • Exit-Gate activo")
+        m_gate = re.search(r"\[EXIT_GATE_60M\]\s*:\s*(.+)", full_text)
+        if m_gate and hasattr(self, "txt_action_60m") and not self.txt_action_60m.text().strip():
+            self.txt_action_60m.setText(m_gate.group(1).strip())
+        self.statusBar().showMessage("✅ Telemetría de Fase v4.0 completada • Exit-Gate listo")
 
     def _on_telemetry_failed(self, err_msg: str):
         """Muestra un mensaje de error y notifica en la barra de estado."""
@@ -7184,9 +8005,19 @@ Evita clichés románticos o esotéricos pasivos. Habla desde la cibernética de
 
         self.embed_worker = EmbeddingWorker(user_text, embed_model)
         self.embed_worker.progress_step.connect(self._on_embeddings_progress)
+        self.embed_worker.mode_detected.connect(self._on_embeddings_mode_detected)
         self.embed_worker.finished_success.connect(self._on_embeddings_finished)
         self.embed_worker.failed_error.connect(lambda err: self.statusBar().showMessage(f"⚠️ Error embeddings: {err}"))
         self.embed_worker.start()
+
+    def _on_embeddings_mode_detected(self, mode: str):
+        if hasattr(self, "lbl_embed_info"):
+            if mode == "ollama":
+                self.lbl_embed_info.setText("🟢 Modo Vectorial Activo (Ollama Embeddings)")
+                self.lbl_embed_info.setStyleSheet("font-size: 11px; color: #4ade80; font-weight: bold;")
+            else:
+                self.lbl_embed_info.setText("🟡 Modo Léxico Determinista N-Gram (Offline)")
+                self.lbl_embed_info.setStyleSheet("font-size: 11px; color: #fbbf24; font-weight: bold;")
 
     def _on_embeddings_progress(self, current: int, total: int):
         self.statusBar().showMessage(f"📡 Sincronizando embeddings con Ollama ({current}/{total})...")
@@ -7198,9 +8029,11 @@ Evita clichés románticos o esotéricos pasivos. Habla desde la cibernética de
         similarity_results.sort(key=lambda x: x[3], reverse=True)
         self.table_semantic.setRowCount(min(12, len(similarity_results)))
 
+        natal_keys = {s.get("key", 0) for s in self.current_activation.get("spheres", {}).values()} if hasattr(self, "current_activation") else set()
         for r_idx, (kn, don_name, ring_name, sim_val) in enumerate(similarity_results[:12]):
             c_name = resolve_cluster_name(ring_name)
-            self.table_semantic.setItem(r_idx, 0, QTableWidgetItem(f"V{kn}"))
+            v_lbl = f"🟢 V{kn}" if kn in natal_keys else f"V{kn}"
+            self.table_semantic.setItem(r_idx, 0, QTableWidgetItem(v_lbl))
             self.table_semantic.setItem(r_idx, 1, QTableWidgetItem(don_name))
             self.table_semantic.setItem(r_idx, 2, QTableWidgetItem(c_name))
 
@@ -7223,14 +8056,32 @@ Evita clichés románticos o esotéricos pasivos. Habla desde la cibernética de
 
 
 def main():
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("HexaMatrix.Core64.Engine.4.0")
+        except Exception:
+            pass
+
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
-    
+
+    # Icono oficial matemático de la aplicación (barra de tareas y título de ventana)
+    _base_dir = os.path.dirname(os.path.abspath(__file__))
+    _icon_ico = os.path.join(_base_dir, "assets", "hexamatrix_logo.ico")
+    _icon_png = os.path.join(_base_dir, "assets", "hexamatrix_logo.png")
+    _icon_path = _icon_ico if os.path.exists(_icon_ico) else _icon_png
+    app_icon = QIcon(_icon_path) if os.path.exists(_icon_path) else QIcon()
+    if not app_icon.isNull():
+        app.setWindowIcon(app_icon)
+
     # Fuentes tipográficas del sistema con fallback estético
     font = QFont("Segoe UI", 10)
     app.setFont(font)
 
     window = HexaMatrixInteractiveApp()
+    if not app_icon.isNull():
+        window.setWindowIcon(app_icon)
     window.show()
     sys.exit(app.exec())
 
